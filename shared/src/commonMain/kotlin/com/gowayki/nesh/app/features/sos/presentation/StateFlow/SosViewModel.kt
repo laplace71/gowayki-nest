@@ -33,6 +33,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -403,7 +404,14 @@ class SosViewModel(
                 ui = ui.copy(info = "No se inicializó Comunicación", audioSending = false, audioError = "Reabre la aplicación e inténtalo de nuevo.")
                 return@launch
             }
-            val targetConversationId = getDefaultConversationId()
+            var targetConversationId = getDefaultConversationId()
+            if (targetConversationId == null && _conversations.value.isEmpty()) {
+                withTimeoutOrNull(2500) {
+                    _conversations.first { it.isNotEmpty() }
+                }
+                targetConversationId = getDefaultConversationId()
+            }
+            val destinationId = targetConversationId
                 ?: run {
                     ui = ui.copy(info = "No hay grupo de ruta disponible", audioSending = false, audioError = "Inicia tu turno o entra a tu subruta antes de enviar.")
                     return@launch
@@ -413,18 +421,18 @@ class SosViewModel(
             var failure: Throwable? = null
             repeat(3) { attempt ->
                 val result = withTimeoutOrNull(30_000) {
-                    repo.sendMessage(targetConversationId, "Nota de voz", MessageKind.AUDIO, durationSeconds, filePath)
+                    repo.sendMessage(destinationId, "Nota de voz", MessageKind.AUDIO, durationSeconds, filePath)
                 } ?: Result.failure(IllegalStateException("La conexión agotó el tiempo de espera"))
                 if (result.isSuccess) {
-                    ChatPreferencesStore.setDefaultRouteGroupId(targetConversationId)
+                    ChatPreferencesStore.setDefaultRouteGroupId(destinationId)
                     ui = ui.copy(
-                        info = "Audio enviado a ${getConversationTitle(targetConversationId)}",
+                        info = "Audio enviado a ${getConversationTitle(destinationId)}",
                         lastRecordedFilePath = null,
                         lastRecordedDurationMillis = 0,
                         audioSending = false,
                         audioError = null,
                     )
-                    onAudioSent(targetConversationId)
+                    onAudioSent(destinationId)
                     return@launch
                 }
                 failure = result.exceptionOrNull()
@@ -443,8 +451,14 @@ class SosViewModel(
     private fun getDefaultConversationId(): String? {
         val active = _conversations.value.filterNot { it.hasLeft }
         val stored = ChatPreferencesStore.defaultRouteGroupId()
-        return active.firstOrNull { it.id == stored && (it.esProtegido || it.tipoConversacion == "GRUPO_RUTA") }?.id
-            ?: active.firstOrNull { it.esProtegido }?.id
+        if (stored != null) {
+            val matching = active.firstOrNull { it.id == stored }
+            // Si las conversaciones aún no cargan en memoria o el ID guardado sigue activo
+            if (active.isEmpty() || (matching != null && !matching.hasLeft && (matching.esProtegido || matching.tipoConversacion == "GRUPO_RUTA"))) {
+                return stored
+            }
+        }
+        return active.firstOrNull { it.esProtegido }?.id
             ?: active.firstOrNull { it.tipoConversacion == "GRUPO_RUTA" }?.id
     }
 
