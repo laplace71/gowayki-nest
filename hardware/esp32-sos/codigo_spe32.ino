@@ -25,18 +25,25 @@ NimBLEScan* scanner = nullptr;
 std::string ownAddress;
 portMUX_TYPE mux = portMUX_INITIALIZER_UNLOCKED;
 // Solo los callbacks escriben estas señales; loop las consume bajo exclusión.
+constexpr uint16_t NO_PHONE = 0xFFFF;
+uint16_t phoneHandle = NO_PHONE;
 bool remotePending = false, restartAdvertising = false;
 uint32_t remoteSeenAt = 0;
 int remoteRssi = -100;
 
 class ServerCallbacks : public NimBLEServerCallbacks {
-  void onConnect(NimBLEServer*, NimBLEConnInfo&) override {
+  void onConnect(NimBLEServer* server, NimBLEConnInfo& info) override {
     portENTER_CRITICAL(&mux);
+    const bool reject = phoneHandle != NO_PHONE;
+    if (!reject) phoneHandle = info.getConnHandle();
     restartAdvertising = true;
     portEXIT_CRITICAL(&mux);
+    // Defensa ante una segunda conexión que llegue antes de cambiar el anuncio.
+    if (reject) server->disconnect(info);
   }
-  void onDisconnect(NimBLEServer*, NimBLEConnInfo&, int) override {
+  void onDisconnect(NimBLEServer*, NimBLEConnInfo& info, int) override {
     portENTER_CRITICAL(&mux);
+    if (phoneHandle == info.getConnHandle()) phoneHandle = NO_PHONE;
     restartAdvertising = true;
     portEXIT_CRITICAL(&mux);
   }
@@ -70,12 +77,21 @@ void notifyPhone(const char* text) {
     Serial.printf("Notificación: %s\n", text);
   } else Serial.printf("Sin celular: %s (no enviada)\n", text);
 }
+void refreshAdvertisement() {
+  portENTER_CRITICAL(&mux);
+  const bool occupied = phoneHandle != NO_PHONE;
+  portEXIT_CRITICAL(&mux);
+  advertising->stop();
+  // Con móvil conectado seguimos difundiendo, pero no aceptamos otro cliente.
+  advertising->setConnectableMode(occupied ? BLE_GAP_CONN_MODE_NON : BLE_GAP_CONN_MODE_UND);
+  if (!advertising->start()) Serial.println("No se pudo iniciar anuncio BLE");
+}
 void setAlertAdvertisement(bool enabled) {
   advertising->stop();
   if (enabled) advertising->addServiceUUID(NimBLEUUID(ALERT_UUID));
   else advertising->removeServiceUUID(NimBLEUUID(ALERT_UUID));
   announcing = enabled;
-  advertising->start();
+  refreshAdvertisement();
 }
 void onClick(uint32_t now) {
   if (clickCount == 0) {
@@ -132,6 +148,7 @@ void setup() {
   NimBLEDevice::setDeviceName(name.c_str());
   auto server = NimBLEDevice::createServer();
   server->setCallbacks(&serverCallbacks);
+  server->advertiseOnDisconnect(false); // loop decide el modo según el móvil dueño
   auto service = server->createService(SERVICE_UUID);
   characteristic = service->createCharacteristic(CHAR_UUID,
       NIMBLE_PROPERTY::READ | NIMBLE_PROPERTY::NOTIFY);
@@ -168,7 +185,7 @@ void loop() {
   restart = restartAdvertising;
   restartAdvertising = false;
   portEXIT_CRITICAL(&mux);
-  if (restart) advertising->start();
+  if (restart) refreshAdvertisement();
   if (received) {
     lastSeen = seen;
     filteredRssi = (filteredRssi * 7 + rssi * 3) / 10;
