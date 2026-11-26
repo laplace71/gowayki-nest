@@ -7,14 +7,25 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.media.AudioAttributes
+import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.media.MediaPlayer
 import android.media.ToneGenerator
 import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
+import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
 
 /**
  * Servicio en primer plano para audio de emergencia (audio-first SOS).
@@ -25,6 +36,8 @@ class WaykiAudioPlaybackService : Service() {
     private var player: MediaPlayer? = null
     private var wakeLock: PowerManager.WakeLock? = null
     private var toneGenerator: ToneGenerator? = null
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private var focusRequest: AudioFocusRequest? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -35,7 +48,7 @@ class WaykiAudioPlaybackService : Service() {
         )?.apply { setReferenceCounted(false) }
 
         try {
-            toneGenerator = ToneGenerator(AudioManager.STREAM_ALARM, 90)
+            toneGenerator = ToneGenerator(AudioManager.STREAM_ALARM, 95)
         } catch (_: Exception) {}
     }
 
@@ -96,33 +109,120 @@ class WaykiAudioPlaybackService : Service() {
     }
 
     private fun playAudioUrl(url: String) {
+        serviceScope.launch {
+            val localFile = withContext(Dispatchers.IO) {
+                if (url.startsWith("http://") || url.startsWith("https://")) {
+                    downloadAudioFile(url)
+                } else {
+                    val f = File(url)
+                    if (f.exists() && f.length() > 0) f else null
+                }
+            }
+
+            if (localFile == null || !localFile.exists() || localFile.length() == 0L) {
+                Log.e(TAG, "No se pudo obtener archivo de audio para reproducir: $url")
+                startForegroundWithTypes("Canal de ruta activo", isRecording = false)
+                releaseWakeLock()
+                return@launch
+            }
+
+            playLocalAudioFile(localFile)
+        }
+    }
+
+    private fun downloadAudioFile(urlString: String): File? {
+        return try {
+            val dest = File(cacheDir, "incoming_sos_${System.currentTimeMillis()}.m4a")
+            val conn = URL(urlString).openConnection() as HttpURLConnection
+            conn.connectTimeout = 12_000
+            conn.readTimeout = 12_000
+            conn.instanceFollowRedirects = true
+            conn.connect()
+            if (conn.responseCode in 200..299) {
+                conn.inputStream.use { input ->
+                    dest.outputStream().use { output ->
+                        input.copyTo(output)
+                    }
+                }
+                dest
+            } else {
+                Log.e(TAG, "Error HTTP ${conn.responseCode} al descargar audio desde $urlString")
+                null
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Excepción descargando audio desde $urlString: ${e.message}")
+            null
+        }
+    }
+
+    private fun playLocalAudioFile(file: File) {
+        val audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+
+        // Pedir foco de audio para silenciar otras apps
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                val playbackAttributes = AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_ALARM)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                    .build()
+                focusRequest = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
+                    .setAudioAttributes(playbackAttributes)
+                    .build()
+                focusRequest?.let { audioManager.requestAudioFocus(it) }
+            } else {
+                @Suppress("DEPRECATION")
+                audioManager.requestAudioFocus(null, AudioManager.STREAM_ALARM, AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
+            }
+        } catch (_: Exception) {}
+
         player?.release()
         player = MediaPlayer().apply {
             setWakeMode(applicationContext, PowerManager.PARTIAL_WAKE_LOCK)
+            // USAGE_ALARM garantiza que suene por el altavoz como alerta de radio aunque el volumen de música esté bajo
             setAudioAttributes(
                 AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_MEDIA)
+                    .setUsage(AudioAttributes.USAGE_ALARM)
                     .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
                     .build()
             )
             try {
-                setDataSource(url)
+                setDataSource(file.absolutePath)
                 setOnPreparedListener { it.start() }
                 setOnCompletionListener {
+                    abandonAudioFocus(audioManager)
+                    runCatching { file.delete() }
                     startForegroundWithTypes("Canal de ruta activo", isRecording = false)
                     releaseWakeLock()
                 }
-                setOnErrorListener { _, _, _ ->
+                setOnErrorListener { _, what, extra ->
+                    Log.e(TAG, "MediaPlayer error local: what=$what extra=$extra")
+                    abandonAudioFocus(audioManager)
+                    runCatching { file.delete() }
                     startForegroundWithTypes("Canal de ruta activo", isRecording = false)
                     releaseWakeLock()
                     true
                 }
                 prepareAsync()
             } catch (e: Exception) {
+                Log.e(TAG, "Error iniciando reproducción de ${file.absolutePath}: ${e.message}")
+                abandonAudioFocus(audioManager)
+                runCatching { file.delete() }
                 startForegroundWithTypes("Canal de ruta activo", isRecording = false)
                 releaseWakeLock()
             }
         }
+    }
+
+    private fun abandonAudioFocus(audioManager: AudioManager) {
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                focusRequest?.let { audioManager.abandonAudioFocusRequest(it) }
+                focusRequest = null
+            } else {
+                @Suppress("DEPRECATION")
+                audioManager.abandonAudioFocus(null)
+            }
+        } catch (_: Exception) {}
     }
 
     private fun acquireWakeLock(timeoutMs: Long) {
@@ -140,6 +240,7 @@ class WaykiAudioPlaybackService : Service() {
     }
 
     override fun onDestroy() {
+        serviceScope.cancel()
         player?.release()
         player = null
         toneGenerator?.release()
@@ -173,6 +274,7 @@ class WaykiAudioPlaybackService : Service() {
     }
 
     companion object {
+        private const val TAG = "WaykiAudio"
         const val ACTION_START_MONITORING = "com.gowayki.nesh.action.START_MONITORING"
         const val ACTION_START_RECORDING = "com.gowayki.nesh.action.START_RECORDING"
         const val ACTION_STOP_RECORDING = "com.gowayki.nesh.action.STOP_RECORDING"
