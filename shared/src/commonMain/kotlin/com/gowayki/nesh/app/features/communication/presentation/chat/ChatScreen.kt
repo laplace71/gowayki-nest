@@ -125,6 +125,7 @@ fun ChatScreen(
     createdBy: String? = null,
     hasLeft: Boolean = false,
     eliminacionPendiente: Boolean = false,
+    esProtegido: Boolean = false,
     subrouteLabel: String? = null,
 ) {
     var showInfo by remember { mutableStateOf(false) }
@@ -447,7 +448,7 @@ fun ChatScreen(
                     label = "Limpiar chat (solo para ti)",
                     onClick = { showMenu = false; confirmClearChat = true }
                 )
-                if (isGroup && !hasLeft) {
+                if (isGroup && !hasLeft && !esProtegido) {
                     ChatMenuRow(
                         icon = compose.icons.FeatherIcons.LogOut,
                         label = "Salir del grupo",

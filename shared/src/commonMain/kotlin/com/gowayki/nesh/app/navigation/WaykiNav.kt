@@ -536,6 +536,7 @@ fun WaykiNav(
                 createdBy = conversation?.createdBy,
                 hasLeft = conversation?.hasLeft ?: false,
                 eliminacionPendiente = conversation?.eliminacionPendiente ?: false,
+                esProtegido = conversation?.esProtegido ?: false,
                 subrouteLabel = SubrouteLabels.nameOf(conversation?.claveRuta),
                 onBack = { nav.popBackStack() }
             )

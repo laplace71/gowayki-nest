@@ -101,6 +101,8 @@ data class Conversation(
     val eliminacionPendiente: Boolean = false,
     /** Cuándo se ejecutará la eliminación definitiva (ISO-8601), si hay una. */
     val eliminacionProgramadaPara: String? = null,
+    /** El backend reserva este grupo de ruta: no se puede salir ni eliminar. */
+    val esProtegido: Boolean = false,
     /**
      * El usuario salió del grupo: ya no es participante. El chat se conserva en
      * su dispositivo (solo lectura) hasta que lo elimine; los demás siguen en el

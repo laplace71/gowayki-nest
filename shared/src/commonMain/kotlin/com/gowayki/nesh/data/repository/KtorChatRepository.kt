@@ -629,7 +629,13 @@ class KtorChatRepository : ChatRepository {
                     hasLeft = if (rejoinedAhora) false else existing.hasLeft
                 )
             } else fresh
-        }.sortedByDescending { it.lastMessageAtMillis }
+        }.sortedWith(
+            compareByDescending<Conversation> { it.esProtegido || it.tipoConversacion == "GRUPO_RUTA" }
+                .thenByDescending { it.lastMessageAtMillis }
+        )
+
+        mapped.firstOrNull { it.esProtegido || it.tipoConversacion == "GRUPO_RUTA" }
+            ?.let { com.gowayki.nesh.core.session.ChatPreferencesStore.setDefaultRouteGroupId(it.id) }
 
         // Los grupos de los que saliste ya no los devuelve el servidor (no eres
         // participante), pero deben seguir visibles en tu dispositivo hasta que
@@ -640,7 +646,10 @@ class KtorChatRepository : ChatRepository {
         }
         val merged = (mapped + keptLeft)
             .distinctBy { it.id } // ids únicos: son las keys del LazyColumn
-            .sortedByDescending { it.lastMessageAtMillis }
+            .sortedWith(
+                compareByDescending<Conversation> { it.esProtegido || it.tipoConversacion == "GRUPO_RUTA" }
+                    .thenByDescending { it.lastMessageAtMillis }
+            )
 
         val prev = _conversations.value
         if (merged != prev) {
@@ -1395,7 +1404,8 @@ class KtorChatRepository : ChatRepository {
             createdBy = dto.createdBy,
             miRol = dto.miRol,
             eliminacionPendiente = dto.eliminacionPendiente,
-            eliminacionProgramadaPara = dto.eliminacionProgramadaPara
+            eliminacionProgramadaPara = dto.eliminacionProgramadaPara,
+            esProtegido = dto.esProtegido
         )
     }
 
@@ -1626,6 +1636,11 @@ class KtorChatRepository : ChatRepository {
                     refreshConversations()
                 }
                 persist()
+                if (!message.isMine && message.kind == MessageKind.AUDIO &&
+                    com.gowayki.nesh.core.AppSettings.autoPlayAudio.value
+                ) {
+                    message.audioFilePath?.let { com.gowayki.nesh.core.audio.AutoPlayBridge.playRemoteAudio(it) }
+                }
             }
             return
         }

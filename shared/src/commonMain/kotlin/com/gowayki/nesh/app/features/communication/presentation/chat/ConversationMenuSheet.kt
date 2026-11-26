@@ -134,7 +134,7 @@ fun ConversationMenuSheet(
                 onClick = { onAction(ConversationAction.CLEAR) }
             )
 
-            if (conversation.isGroup) {
+            if (conversation.isGroup && !conversation.esProtegido) {
                 MenuAction(
                     icon = FeatherIcons.LogOut,
                     title = "Salir del grupo",

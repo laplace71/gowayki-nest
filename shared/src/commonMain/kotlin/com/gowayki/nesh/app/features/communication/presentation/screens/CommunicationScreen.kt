@@ -490,7 +490,7 @@ fun CommunicationScreen(
                         )
                         SheetActionRow("Limpiar chat (solo para ti)", onClick = { clearTarget = conv; longPressedConv = null })
 
-                        if (conv.isGroup && !conv.hasLeft) {
+                        if (conv.isGroup && !conv.hasLeft && !conv.esProtegido) {
                             SheetActionRow(
                                 label = "Salir del grupo",
                                 onClick = { leaveGroupTarget = conv; longPressedConv = null }
