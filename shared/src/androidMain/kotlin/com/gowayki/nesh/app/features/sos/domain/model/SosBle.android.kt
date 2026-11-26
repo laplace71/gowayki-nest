@@ -42,6 +42,8 @@ private class AndroidBleSosClient(
 
     private var onPress: (PressType) -> Unit = { _ -> }
     private var gatt: BluetoothGatt? = null
+    /** Dirección que ya está abriendo GATT; impide dos conexiones simultáneas. */
+    @Volatile private var connectingAddress: String? = null
     private var scanning = false
     private var scanTimeout: Job? = null
     override var autoJoin: Boolean = true
@@ -82,7 +84,10 @@ private class AndroidBleSosClient(
                 )
                 publishDevices()
             }
-            if (isSos && autoJoin) {
+            // Android puede entregar varios resultados aun después de stopScan().
+            // Solo el primero puede iniciar una conexión; los demás no reemplazan
+            // al ESP32 ya elegido.
+            if (isSos && autoJoin && gatt == null && connectingAddress == null && !_state.value.connected) {
                 stopScan()
                 connect(address)
             }
@@ -95,7 +100,14 @@ private class AndroidBleSosClient(
 
     private val gattCb = object : BluetoothGattCallback() {
         override fun onConnectionStateChange(gatt: BluetoothGatt, status: Int, newState: Int) {
+            // Callbacks atrasados de una conexión ya cerrada no pueden modificar
+            // el estado ni desconectar el ESP32 seleccionado después.
+            if (gatt !== this@AndroidBleSosClient.gatt) {
+                runCatching { gatt.close() }
+                return
+            }
             if (newState == BluetoothProfile.STATE_CONNECTED) {
+                connectingAddress = null
                 scope.launch {
                     _state.value = _state.value.copy(
                         connected = true,
@@ -113,6 +125,9 @@ private class AndroidBleSosClient(
                     }
                 }
             } else if (newState == BluetoothProfile.STATE_DISCONNECTED) {
+                connectingAddress = null
+                this@AndroidBleSosClient.gatt = null
+                runCatching { gatt.close() }
                 scope.launch {
                     _state.value = _state.value.copy(connected = false, deviceName = null, deviceAddress = null)
                 }
@@ -232,9 +247,7 @@ private class AndroidBleSosClient(
     @SuppressLint("MissingPermission")
     override fun stop() {
         stopScan()
-        try { gatt?.disconnect() } catch (_: SecurityException) {}
-        try { gatt?.close() } catch (_: Exception) {}
-        gatt = null
+        closeCurrentGatt()
         scope.launch {
             _state.value = _state.value.copy(connected = false, scanning = false, deviceName = null, deviceAddress = null, pendingPressCount = 0)
         }
@@ -243,12 +256,11 @@ private class AndroidBleSosClient(
     // Conexión manual desde la lista estilo WiFi.
     @SuppressLint("MissingPermission")
     override fun connectDevice(address: String) {
-        // Si ya estás conectado a OTRA placa, desconéctala bien antes de cambiar.
-        if (_state.value.connected && _state.value.deviceAddress != address) {
-            try { gatt?.disconnect() } catch (_: SecurityException) {}
-        }
         if (_state.value.connected && _state.value.deviceAddress == address) return
+        if (connectingAddress == address) return
         stopScan()
+        // Cambiar manualmente de placa cierra la anterior ANTES de iniciar la nueva.
+        closeCurrentGatt()
         scope.launch {
             _state.value = _state.value.copy(deviceName = found[address]?.name, deviceAddress = address, error = null)
         }
@@ -261,21 +273,30 @@ private class AndroidBleSosClient(
 
     @SuppressLint("MissingPermission")
     private fun connect(address: String) {
+        if (gatt != null || connectingAddress != null || _state.value.connected) return
         try {
             val device = btAdapter?.getRemoteDevice(address) ?: return
-            if (gatt != null) {
-                try { gatt?.disconnect() } catch (_: SecurityException) {}
-                try { gatt?.close() } catch (_: Exception) {}
-                gatt = null
-            }
+            connectingAddress = address
             gatt = device.connectGatt(appContext, false, gattCb, BluetoothDeviceTransportSafe)
             // Pide prioridad alta: notificaciones SOS más fiables y rápidas.
             try { gatt?.requestConnectionPriority(BluetoothGatt.CONNECTION_PRIORITY_HIGH) } catch (_: Exception) {}
         } catch (e: SecurityException) {
+            connectingAddress = null
             _state.value = _state.value.copy(error = "Sin permiso BLUETOOTH_CONNECT")
         } catch (e: Exception) {
+            connectingAddress = null
             _state.value = _state.value.copy(error = "Error de conexión: ${e.message}")
         }
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun closeCurrentGatt() {
+        val previous = gatt
+        // Anular la referencia primero hace inocuos los callbacks tardíos.
+        gatt = null
+        connectingAddress = null
+        try { previous?.disconnect() } catch (_: SecurityException) {}
+        try { previous?.close() } catch (_: Exception) {}
     }
 
     private fun stopScan() {

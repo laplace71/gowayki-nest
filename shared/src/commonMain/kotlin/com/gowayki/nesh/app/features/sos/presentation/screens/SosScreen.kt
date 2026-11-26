@@ -20,6 +20,7 @@ import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -341,7 +342,13 @@ private fun SosStat(label: String, value: String) {
 private fun SosBleBar(vm: SosViewModel, activeCount: Int) {
     val ui = vm.ui
     val ble = ui.ble
+    val devices by vm.devices.collectAsState()
     var showDevices by remember { mutableStateOf(false) }
+    // Si el escaneo automático descubre placas, el listado se abre solo. El
+    // usuario siempre ve cuál fue detectada y cuál quedó conectada.
+    LaunchedEffect(ble.scanning, ble.connected, devices.isNotEmpty()) {
+        if (ble.scanning || ble.connected || devices.isNotEmpty()) showDevices = true
+    }
     Column {
         Row(
             modifier = Modifier.fillMaxWidth()
