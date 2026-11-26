@@ -40,6 +40,7 @@ class MainActivity : ComponentActivity() {
         requestSosPermissions()
         requestAudioPermissions()
         requestNotificationPermission()
+        WaykiAudioPlaybackService.startMonitoring(applicationContext)
 
         setContent {
             App()

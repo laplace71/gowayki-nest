@@ -10,6 +10,8 @@ import android.media.MediaRecorder
 import android.media.ToneGenerator
 import android.os.Build
 import android.os.Environment
+import android.os.PowerManager
+import com.gowayki.nesh.WaykiAudioPlaybackService
 import com.gowayki.nesh.app.di.AppDi
 import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.CoroutineScope
@@ -95,8 +97,12 @@ private class AndroidAudioRecorder(
     }
 
     override suspend fun startRecording(): Result<Unit> = runCatching {
+        // Elevar a servicio en primer plano para que Android no silencie el micrófono en background
+        WaykiAudioPlaybackService.startRecordingMode(appContext)
+
         // Verificar permiso; si falta, se pide en runtime (Activity registrada).
         if (!hasRecordPermission() && !requestRecordPermission()) {
+            WaykiAudioPlaybackService.stopRecordingMode(appContext)
             throw SecurityException("Permiso RECORD_AUDIO no concedido")
         }
 
@@ -177,9 +183,11 @@ private class AndroidAudioRecorder(
 
         val file = File(filePath)
         if (!file.exists() || file.length() == 0L) {
+            WaykiAudioPlaybackService.stopRecordingMode(appContext)
             throw IOException("Archivo de audio vacío o no creado")
         }
 
+        WaykiAudioPlaybackService.stopRecordingMode(appContext)
         _state.value = RecordingState.IDLE
         return@runCatching filePath
     }
@@ -197,11 +205,13 @@ private class AndroidAudioRecorder(
         val filePath = currentFilePath.getAndSet(null)
         filePath?.let { File(it).delete() }
 
+        WaykiAudioPlaybackService.stopRecordingMode(appContext)
         _state.value = RecordingState.IDLE
         _recordingDuration.value = 0
     }
 
     override suspend fun playSingleBeep(): Result<Unit> = runCatching {
+        WaykiAudioPlaybackService.startRecordingMode(appContext)
         playBeepInternal(1)
     }
 
@@ -323,18 +333,26 @@ private class AndroidAudioRecorder(
     }
 
     private fun playBeepInternal(count: Int) {
+        val pm = appContext.getSystemService(Context.POWER_SERVICE) as? PowerManager
+        val wl = pm?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "WaykiNest:BeepWakeLock")?.apply {
+            setReferenceCounted(false)
+            acquire(3000L)
+        }
         toneGenerator?.let { tg ->
             scope.launch {
                 repeat(count) { i ->
                     if (i > 0) delay(150) // Pausa entre beeps
                     try {
-                        tg.startTone(ToneGenerator.TONE_CDMA_ALERT_CALL_GUARD, 200)
-                        delay(200)
+                        tg.startTone(ToneGenerator.TONE_CDMA_ALERT_CALL_GUARD, 220)
+                        delay(220)
                     } catch (_: Exception) {
                         // Ignorar errores de tono
                     }
                 }
+                try { if (wl?.isHeld == true) wl.release() } catch (_: Exception) {}
             }
+        } ?: run {
+            try { if (wl?.isHeld == true) wl.release() } catch (_: Exception) {}
         }
     }
 
