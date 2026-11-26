@@ -276,6 +276,12 @@ class SosViewModel(
             ui = ui.copy(
                 info = "🚨 EMERGENCIA: una unidad cercana activó su botón SOS. Notifica / atiende la unidad.",
             )
+            // Publica la señal ESP32↔ESP32 para que Node-RED la vea en el dashboard.
+            val who = ui.ble.deviceName ?: "WAYKI_SOS"
+            com.gowayki.nesh.core.mqtt.MqttClient.publish(
+                com.gowayki.nesh.core.mqtt.MqttTopics.NEARBY_ALERT,
+                "$who detectó SOS de otra unidad",
+            )
         }
     }
 
