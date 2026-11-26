@@ -65,7 +65,7 @@ import kotlin.math.abs
 import kotlin.math.sin
 
 /** Estado visual de la nota de voz. */
-enum class VoiceNoteMode { RECORDING, PREVIEW, PLAYING, ERROR }
+enum class VoiceNoteMode { RECORDING, PREVIEW, PLAYING, SENDING, ERROR }
 
 /**
  * Tarjeta M3 con toda la interacción de una nota de voz.
@@ -91,6 +91,7 @@ fun VoiceNotePanel(
     onSeek: (Long) -> Unit = {},
     onSend: () -> Unit = {},
     onDiscard: () -> Unit = {},
+    onRetry: () -> Unit = {},
     onDismissError: () -> Unit = {},
     compact: Boolean = false,
     modifier: Modifier = Modifier,
@@ -309,6 +310,13 @@ fun VoiceNotePanel(
                     )
                 }
 
+                VoiceNoteMode.SENDING -> Text(
+                    text = "Enviando…",
+                    style = AppTextStyles.waykiMini.copy(fontWeight = FontWeight.Bold),
+                    color = AppColors.slate,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+
                 VoiceNoteMode.ERROR -> Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -327,9 +335,9 @@ fun VoiceNotePanel(
                         modifier = Modifier.weight(1f),
                     )
                     PrimaryAction(
-                        text = "Entendido",
+                        text = "Reintentar",
                         icon = null,
-                        onClick = onDismissError,
+                        onClick = onRetry,
                     )
                 }
             }

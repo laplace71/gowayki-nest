@@ -26,6 +26,7 @@ import com.gowayki.nesh.app.features.sos.domain.model.createAudioRecorder
 import com.gowayki.nesh.app.features.sos.domain.model.createBleSosClient
 import com.gowayki.nesh.app.features.sos.domain.model.createGpsProvider
 import com.gowayki.nesh.app.common.ui.shared.ToastManager
+import com.gowayki.nesh.core.session.ChatPreferencesStore
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
@@ -33,6 +34,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 data class SosUiState(
     val ble: SosBleState = SosBleState(),
@@ -44,6 +46,7 @@ data class SosUiState(
     val info: String = "Conecta tu ESP32 y presiona el botón (GPIO14).",
     // Nuevo: estado de grabación de audio
     val audioRecording: Boolean = false,
+    val audioSending: Boolean = false,
     val audioDuration: Long = 0,
     val audioError: String? = null,
     val lastRecordedFilePath: String? = null,
@@ -323,40 +326,31 @@ class SosViewModel(
         }
     }
 
-    /**
-     * Detiene la grabación y guarda el audio para previsualizar.
-     * Si se indica [conversationId], además envía la nota de voz a esa conversación.
-     * Al finalizar, el audio queda en PREVIEW en la barra (no se envía ni se descarta solo).
-     */
-    fun stopAndSendAudio(conversationId: String? = null) {
+    /** Detiene y envía directamente al grupo de ruta anclado. */
+    fun stopAndSendAudio() {
         viewModelScope.launch {
-            ui = ui.copy(info = "Procesando audio…")
+            ui = ui.copy(info = "Enviando nota de voz…", audioSending = true, audioError = null)
             val recordedMillis = ui.audioDuration
             val result = runCatching { audioRecorder.stopRecording() }.getOrDefault(Result.failure(Exception("Error al detener grabación")))
             result.onFailure { e ->
-                ui = ui.copy(info = "Error al guardar audio", audioError = e.message ?: "Error desconocido")
+                ui = ui.copy(info = "No se pudo guardar el audio", audioSending = false, audioError = e.message ?: "Error desconocido")
                 return@launch
             }
             result.onSuccess { filePath ->
                 ui = ui.copy(
-                    info = if (conversationId == null)
-                        "Audio guardado. Previsualiza antes de enviar."
-                    else
-                        "Audio guardado, enviando…",
                     lastRecordedFilePath = filePath,
                     lastRecordedDurationMillis = recordedMillis,
                 )
-                if (conversationId != null) {
-                    sendAudioToCommunication(filePath, conversationId)
-                }
+                sendAudioToCommunication(filePath)
             }
         }
     }
 
-    /** Envía la grabación guardada (preview) a la conversación elegida. */
-    fun sendRecordedAudio(conversationId: String) {
+    /** Reintenta exactamente el mismo archivo tras un fallo transitorio de red. */
+    fun retrySendAudio() {
         val filePath = ui.lastRecordedFilePath ?: return
-        sendAudioToCommunication(filePath, conversationId)
+        ui = ui.copy(info = "Reintentando envío…", audioSending = true, audioError = null)
+        sendAudioToCommunication(filePath)
     }
 
     /** Reproduce la última grabación */
@@ -395,50 +389,64 @@ class SosViewModel(
 
     /** Descarta la grabación guardada sin enviar */
     fun discardRecordedAudio() {
-        ui = ui.copy(lastRecordedFilePath = null, lastRecordedDurationMillis = 0, info = "Grabación descartada")
+        ui = ui.copy(lastRecordedFilePath = null, lastRecordedDurationMillis = 0, info = "Grabación descartada", audioSending = false)
     }
 
     /** Cierra el aviso de error de audio. */
     fun clearAudioError() {
-        ui = ui.copy(audioError = null)
+        ui = ui.copy(audioError = null, audioSending = false)
     }
 
-    private fun sendAudioToCommunication(filePath: String, conversationId: String?) {
+    private fun sendAudioToCommunication(filePath: String) {
         viewModelScope.launch {
-            val repo = chatRepository ?: return@launch
-            val targetConversationId = conversationId ?: getDefaultConversationId()
+            val repo = chatRepository ?: run {
+                ui = ui.copy(info = "No se inicializó Comunicación", audioSending = false, audioError = "Reabre la aplicación e inténtalo de nuevo.")
+                return@launch
+            }
+            val targetConversationId = getDefaultConversationId()
                 ?: run {
-                    ui = ui.copy(info = "Selecciona un grupo/contacto en Comunicación")
+                    ui = ui.copy(info = "No hay grupo de ruta disponible", audioSending = false, audioError = "Inicia tu turno o entra a tu subruta antes de enviar.")
                     return@launch
                 }
 
-            // Calcular duración aproximada del archivo (o usar la grabada)
-            val durationSeconds = (ui.audioDuration / 1000).toInt().coerceAtLeast(1)
-
-            val result = repo.sendMessage(
-                conversationId = targetConversationId,
-                text = "Nota de voz",
-                kind = MessageKind.AUDIO,
-                audioDurationSeconds = durationSeconds,
-                audioFilePath = filePath
+            val durationSeconds = (ui.lastRecordedDurationMillis / 1000).toInt().coerceAtLeast(1)
+            var failure: Throwable? = null
+            repeat(3) { attempt ->
+                val result = withTimeoutOrNull(30_000) {
+                    repo.sendMessage(targetConversationId, "Nota de voz", MessageKind.AUDIO, durationSeconds, filePath)
+                } ?: Result.failure(IllegalStateException("La conexión agotó el tiempo de espera"))
+                if (result.isSuccess) {
+                    ChatPreferencesStore.setDefaultRouteGroupId(targetConversationId)
+                    ui = ui.copy(
+                        info = "Audio enviado a ${getConversationTitle(targetConversationId)}",
+                        lastRecordedFilePath = null,
+                        lastRecordedDurationMillis = 0,
+                        audioSending = false,
+                        audioError = null,
+                    )
+                    onAudioSent(targetConversationId)
+                    return@launch
+                }
+                failure = result.exceptionOrNull()
+                if (attempt < 2) delay(1_000L)
+            }
+            ui = ui.copy(
+                info = "No se pudo enviar el audio",
+                audioSending = false,
+                audioError = failure?.message ?: "Error de conexión",
+                lastRecordedFilePath = filePath,
             )
-
-            result.onSuccess { message ->
-                ui = ui.copy(
-                    info = "✅ Audio enviado a ${getConversationTitle(targetConversationId)}\n📁 Guardado en: $filePath",
-                    lastRecordedFilePath = null,
-                )
-                onAudioSent(targetConversationId)
-            }
-            result.onFailure { e ->
-                ui = ui.copy(info = "Error al enviar", audioError = e.message ?: "Error desconocido")
-            }
         }
     }
 
-    /** Primera conversación real del repositorio (nunca un id de prueba). */
-    private fun getDefaultConversationId(): String? =
-        _conversations.value.firstOrNull()?.id
+    /** Solo grupos protegidos/de ruta activos son destinos válidos del botón SOS. */
+    private fun getDefaultConversationId(): String? {
+        val active = _conversations.value.filterNot { it.hasLeft }
+        val stored = ChatPreferencesStore.defaultRouteGroupId()
+        return active.firstOrNull { it.id == stored && (it.esProtegido || it.tipoConversacion == "GRUPO_RUTA") }?.id
+            ?: active.firstOrNull { it.esProtegido }?.id
+            ?: active.firstOrNull { it.tipoConversacion == "GRUPO_RUTA" }?.id
+    }
 
     private fun getConversationTitle(conversationId: String): String =
         _conversations.value.firstOrNull { it.id == conversationId }?.title

@@ -39,6 +39,7 @@ class MainActivity : ComponentActivity() {
         AndroidImagePicker.activity = WeakReference(this)
         requestSosPermissions()
         requestAudioPermissions()
+        requestNotificationPermission()
 
         setContent {
             App()
@@ -69,6 +70,15 @@ class MainActivity : ComponentActivity() {
                 ActivityCompat.requestPermissions(this,
                     arrayOf(android.Manifest.permission.RECORD_AUDIO), 9002)
             }
+        }
+    }
+
+    private fun requestNotificationPermission() {
+        if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(
+                this, android.Manifest.permission.POST_NOTIFICATIONS
+            ) != PackageManager.PERMISSION_GRANTED
+        ) {
+            ActivityCompat.requestPermissions(this, arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 9003)
         }
     }
 
