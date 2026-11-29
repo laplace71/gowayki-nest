@@ -260,7 +260,8 @@ fun WaykiNav(
                 },
                 onForgotPinClick = { nav.navigate(Routes.RECOVER_ACCESS) },
                 onBackClick = { nav.popBackStack() },
-                onSupportClick = { abrirSoporte() }
+                onSupportClick = { abrirSoporte() },
+                error = state.error
             )
             
             // Cuando el mock de login es exitoso, el User se llena en el state principal

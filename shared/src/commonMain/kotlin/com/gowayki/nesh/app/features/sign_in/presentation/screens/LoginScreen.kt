@@ -46,6 +46,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.gowayki.nesh.app.common.ui.shared.WaykiBackButton
+import com.gowayki.nesh.app.common.ui.shared.WaykiErrorText
 import com.gowayki.nesh.app.common.ui.shared.WaykiLink
 import com.gowayki.nesh.app.common.ui.shared.WaykiLoadingOverlay
 import com.gowayki.nesh.app.common.ui.shared.WaykiNumpad
@@ -85,6 +86,8 @@ fun LoginScreen(
     onDniChange: (String) -> Unit = {},
     onRegisterClick: () -> Unit = {},
     isLoading: Boolean = false,
+    /** Error general del ViewModel (red, timeout) cuando el PIN no tiene motivo propio. */
+    error: String? = null,
 ) {
     val isBlocked = state.status == LoginStatus.BLOCKED
     val isError = state.status == LoginStatus.ERROR
@@ -163,6 +166,11 @@ fun LoginScreen(
             Spacer(Modifier.height(AppSpacing.md))
 
             LoginStatusBanner(state)
+            // El error general (red/timeout) antes no se veía en esta pantalla:
+            // el spinner se apagaba pero el usuario no recibía ningún mensaje.
+            if (state.errorMessage == null) {
+                WaykiErrorText(error)
+            }
 
             Spacer(Modifier.height(AppSpacing.xl))
         }

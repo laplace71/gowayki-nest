@@ -7,6 +7,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.gowayki.nesh.app.features.sign_in.presentation.screens.LoginStatus
 import com.gowayki.nesh.app.features.sign_in.presentation.screens.LoginUiState
+import com.gowayki.nesh.core.session.AuthTokenState
 import com.gowayki.nesh.core.session.LastDniStore
 import com.gowayki.nesh.core.session.UserSession
 import com.gowayki.nesh.domain.model.AuthError
@@ -160,11 +161,18 @@ class AuthViewModel(private val repo: AuthRepository) : ViewModel() {
                 loginJob = null
                 watchdogJob?.cancel()
                 watchdogJob = null
-                // Garantía: si por cualquier motivo el estado quedó "cargando"
-                // (cancelación, carrera de corrutinas), lo limpiamos para que la
-                // pantalla no se quede bloqueada en el overlay de carga.
+                // Cierre incondicional del overlay: ninguna corrutina (ni una
+                // cancelación externa) puede dejar isLoading=true. Si además el
+                // error no llegó al PIN, lo mostramos aquí para que el usuario
+                // nunca vea un spinner sin mensaje.
                 if (state.isLoading) {
-                    state = AuthUiState(error = "No se pudo completar. Inténtalo otra vez.")
+                    val mensaje = "No se pudo iniciar sesión. Intenta de nuevo."
+                    state = AuthUiState(error = mensaje)
+                    loginState = loginState.copy(
+                        status = LoginStatus.ERROR,
+                        pin = "",
+                        errorMessage = mensaje,
+                    )
                 }
             }
         }
@@ -179,6 +187,11 @@ class AuthViewModel(private val repo: AuthRepository) : ViewModel() {
      */
     private fun aplicarFallo(error: Throwable) {
         val motivo = error as? AuthError ?: AuthError.SinConexion()
+
+        // El backend respondió (401/403/423): cualquier JWT que quedara en
+        // memoria es de una sesión anterior y NO debe reutilizarse. No hay
+        // refresh token en esta app; borrar el access token basta.
+        if (motivo !is AuthError.SinConexion) AuthTokenState.clear()
 
         when (motivo) {
             is AuthError.SinConexion -> {

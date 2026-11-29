@@ -78,11 +78,14 @@ object HttpClientFactory {
             }
             install(HttpTimeout) {
                 requestTimeoutMillis = 15_000
-                connectTimeoutMillis = 15_000
+                connectTimeoutMillis = 10_000
                 socketTimeoutMillis = 15_000
             }
             defaultRequest {
                 contentType(ContentType.Application.Json)
+                // Exclusión explícita de /auth/** por cliente dedicado: authClient
+                // NO instala el plugin Auth ni añade cabecera Authorization, así
+                // que nunca envía un JWT vencido al endpoint de login.
             }
         }
     }
