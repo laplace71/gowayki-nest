@@ -1,4 +1,4 @@
-package com.gowayki.nesh.core.theme.src.core
+package com.gowayki.nesh.core.theme.core
 
 import androidx.compose.ui.graphics.Color
 import com.gowayki.nesh.core.theme.ThemeManager

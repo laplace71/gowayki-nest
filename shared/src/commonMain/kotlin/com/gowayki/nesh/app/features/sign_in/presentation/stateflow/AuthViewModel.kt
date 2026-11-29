@@ -1,4 +1,4 @@
-package com.gowayki.nesh.app.features.sign_in.presentation.StateFlow
+package com.gowayki.nesh.app.features.sign_in.presentation.stateflow
 
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -13,9 +13,14 @@ import com.gowayki.nesh.domain.model.AuthError
 import com.gowayki.nesh.domain.model.AuthPolicy
 import com.gowayki.nesh.domain.model.User
 import com.gowayki.nesh.domain.repository.AuthRepository
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.withTimeout
+
+private const val AUTH_TIMEOUT_MS = 20_000L
 
 // Estado nico general (Mantenido por compatibilidad si otras pantallas lo usan)
 data class AuthUiState(
@@ -50,17 +55,27 @@ class AuthViewModel(private val repo: AuthRepository) : ViewModel() {
     fun updateDni(dni: String) {
         val clean = dni.trim()
         if (clean.isBlank()) return
+        loginJob?.cancel()
+        loginJob = null
         activeDni = clean
         UserSession.activeDni = clean
         runCatching { LastDniStore.write(clean) }
         loginState = LoginUiState()
+        state = AuthUiState()
     }
 
     /** Deja el teclado de login limpio (al volver a la pantalla). */
     fun resetLogin() {
+        loginJob?.cancel()
+        loginJob = null
+        blockTimerJob?.cancel()
+        blockTimerJob = null
         loginState = LoginUiState()
+        state = AuthUiState()
     }
 
+    private var loginJob: Job? = null
+    private var watchdogJob: Job? = null
     private var blockTimerJob: Job? = null
 
     // Funciones del Numpad
@@ -92,18 +107,66 @@ class AuthViewModel(private val repo: AuthRepository) : ViewModel() {
     }
 
     private fun verifyPin(pin: String) {
+        // Cancela cualquier intento previo (y su watchdog) que pudiera haber
+        // quedado colgado.
+        loginJob?.cancel()
+        watchdogJob?.cancel()
+
+        // Limpia los puntos del PIN de inmediato para que la pantalla no quede
+        // "congelada" con las 6 bolitas llenas mientras se verifica.
+        loginState = loginState.copy(pin = "", status = LoginStatus.NORMAL, errorMessage = null)
         state = AuthUiState(isLoading = true) // Mostrar loading si hubiera un overlay general
-        
-        viewModelScope.launch {
-            repo.loginWithDni(activeDni, pin)
-                .onSuccess {
-                    // Limpia el teclado para el próximo ingreso (p. ej. tras cerrar sesión).
-                    loginState = LoginUiState()
-                    state = AuthUiState(user = it)
+
+        // El cliente de auth (authClient) NO adjunta el token, así que la
+        // petición de login sale limpia sin tocar AuthTokenState aquí: evitamos
+        // que el socket de chat se rompa y dispare un cierre de sesión durante
+        // el login (el bug que colgaba la app).
+        // Watchdog: aunque la corrutina del login se trabe (red colgada,
+        // cancelación externa, carrera), garantizamos que el overlay de carga
+        // se apague y el usuario pueda reintentar.
+        watchdogJob = viewModelScope.launch {
+            delay(AUTH_TIMEOUT_MS + 3_000)
+            if (state.isLoading) {
+                state = AuthUiState(error = "La conexión tardó demasiado. Verifica tu internet e inténtalo de nuevo.")
+                loginState = loginState.copy(
+                    status = LoginStatus.ERROR,
+                    pin = "",
+                    errorMessage = "La conexión tardó demasiado. Verifica tu internet e inténtalo de nuevo.",
+                )
+            }
+        }
+
+        loginJob = viewModelScope.launch {
+            try {
+                withTimeout(AUTH_TIMEOUT_MS) {
+                    repo.loginWithDni(activeDni, pin)
+                        .onSuccess {
+                            // Limpia el teclado para el próximo ingreso (p. ej. tras cerrar sesión).
+                            loginState = LoginUiState()
+                            state = AuthUiState(user = it)
+                        }
+                        .onFailure { error ->
+                            aplicarFallo(error)
+                        }
                 }
-                .onFailure { error ->
-                    aplicarFallo(error)
+            } catch (e: TimeoutCancellationException) {
+                // La red se colgó: no dejamos la app bloqueada para siempre.
+                aplicarFallo(AuthError.SinConexion())
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                aplicarFallo(AuthError.SinConexion())
+            } finally {
+                loginJob = null
+                watchdogJob?.cancel()
+                watchdogJob = null
+                // Garantía: si por cualquier motivo el estado quedó "cargando"
+                // (cancelación, carrera de corrutinas), lo limpiamos para que la
+                // pantalla no se quede bloqueada en el overlay de carga.
+                if (state.isLoading) {
+                    state = AuthUiState(error = "No se pudo completar. Inténtalo otra vez.")
                 }
+            }
         }
     }
 
@@ -187,7 +250,7 @@ class AuthViewModel(private val repo: AuthRepository) : ViewModel() {
     // hasheado, así que después se puede iniciar sesión con DNI + PIN.
     fun register(name: String, dni: String, phone: String, email: String, pin: String) {
         state = AuthUiState(isLoading = true)
-        viewModelScope.launch {
+        conTimeout("No pudimos completar la solicitud. Inténtalo otra vez.") {
             repo.register(name, dni, phone, email, pin)
                 .onSuccess { registered ->
                     activeDni = registered.dni.ifBlank { dni.trim() }
@@ -201,12 +264,21 @@ class AuthViewModel(private val repo: AuthRepository) : ViewModel() {
         }
     }
 
+    /**
+     * Recuperación de acceso. El backend aún no expone un endpoint de SMS, así
+     * que el envío se simula; lo importante es que el resultado sea observable
+     * por la UI (mensaje o error) en vez de un `delay` sin consecuencias.
+     */
     fun sendRecoveryCode(dni: String) {
+        val clean = dni.trim()
+        if (clean.length != 8 || !clean.all(Char::isDigit)) {
+            state = AuthUiState(error = "Ingresa un DNI válido de 8 dígitos.")
+            return
+        }
         state = AuthUiState(isLoading = true)
-        viewModelScope.launch {
-            delay(1500) // Simulate network call
-            state = AuthUiState(isLoading = false, error = null)
-            // TODO: Navigate to OTP verification screen or handle success
+        conTimeout("No pudimos enviar el código. Inténtalo otra vez.") {
+            delay(1_500) // Simulación del envío mientras el backend no tenga SMS.
+            state = AuthUiState(mensaje = "Código enviado al celular registrado.")
         }
     }
 
@@ -223,7 +295,7 @@ class AuthViewModel(private val repo: AuthRepository) : ViewModel() {
         subrutaId: String,
     ) {
         state = AuthUiState(isLoading = true)
-        viewModelScope.launch {
+        conTimeout("No se pudo enviar la solicitud. Inténtalo otra vez.") {
             repo.registrarSolicitud(name, dni, phone, email, pin, subrutaId)
                 .onSuccess {
                     state = AuthUiState(mensaje =
@@ -237,7 +309,7 @@ class AuthViewModel(private val repo: AuthRepository) : ViewModel() {
 
     fun cambiarPin(pinActual: String, pinNuevo: String) {
         state = AuthUiState(isLoading = true)
-        viewModelScope.launch {
+        conTimeout("No se pudo cambiar el PIN. Inténtalo otra vez.") {
             repo.cambiarPin(pinActual, pinNuevo)
                 .onSuccess { state = AuthUiState(mensaje = "PIN actualizado correctamente") }
                 .onFailure { state = AuthUiState(error = it.message ?: "No se pudo cambiar el PIN") }
@@ -261,10 +333,30 @@ class AuthViewModel(private val repo: AuthRepository) : ViewModel() {
 
     private fun exec(block: suspend () -> Result<User>) {
         state = AuthUiState(isLoading = true)
-        viewModelScope.launch {
+        conTimeout("No pudimos completar la solicitud. Inténtalo otra vez.") {
             block()
                 .onSuccess { state = AuthUiState(user = it) }
                 .onFailure { state = AuthUiState(error = it.message ?: "Error inesperado") }
+        }
+    }
+
+    /** Envuelve una operación de red con límite de tiempo y error uniforme. */
+    private fun conTimeout(mensajeError: String, block: suspend () -> Unit) {
+        viewModelScope.launch {
+            try {
+                withTimeout(AUTH_TIMEOUT_MS) { block() }
+            } catch (e: TimeoutCancellationException) {
+                state = AuthUiState(error = mensajeError)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // Excepción inesperada: nunca dejamos isLoading=true sin salida.
+                state = AuthUiState(error = mensajeError)
+            } finally {
+                // Garantía de cierre: si el estado quedó en "cargando" por cualquier
+                // excepción no capturada o cancelación externa, lo apagamos.
+                if (state.isLoading) state = state.copy(isLoading = false)
+            }
         }
     }
 }

@@ -8,7 +8,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import com.gowayki.nesh.app.features.map.domain.model.UserLocation
-import com.gowayki.nesh.core.theme.src.core.AppColors
+import com.gowayki.nesh.core.theme.core.AppColors
 
 @Composable
 actual fun RouteMap(

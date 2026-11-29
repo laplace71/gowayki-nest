@@ -28,9 +28,9 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
-import com.gowayki.nesh.core.theme.src.AppTextStyles
-import com.gowayki.nesh.core.theme.src.core.AppColors
-import com.gowayki.nesh.core.theme.src.core.AppSpacing
+import com.gowayki.nesh.core.theme.AppTextStyles
+import com.gowayki.nesh.core.theme.core.AppColors
+import com.gowayki.nesh.core.theme.core.AppSpacing
 
 @Composable
 fun WaykiNumpad(

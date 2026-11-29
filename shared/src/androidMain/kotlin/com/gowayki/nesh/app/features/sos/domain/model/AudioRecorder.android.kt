@@ -12,7 +12,6 @@ import android.os.Build
 import android.os.Environment
 import android.os.PowerManager
 import com.gowayki.nesh.WaykiAudioPlaybackService
-import com.gowayki.nesh.app.di.AppDi
 import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers

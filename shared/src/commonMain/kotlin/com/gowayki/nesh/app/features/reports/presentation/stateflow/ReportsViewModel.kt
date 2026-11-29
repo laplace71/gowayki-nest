@@ -5,7 +5,7 @@
 // FASE JSON/BACKEND: cambia demoReports() por un ReportsRepository,
 // igual que FakeAuthRepository en WaykiNav.
 @file:Suppress("SpellCheckingInspection")
-package com.gowayki.nesh.app.features.reports.presentation.StateFlow
+package com.gowayki.nesh.app.features.reports.presentation.stateflow
 
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
@@ -14,14 +14,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.gowayki.nesh.app.common.util.currentTimeMillis
 import com.gowayki.nesh.app.features.reports.domain.model.LimaPlaza
 import com.gowayki.nesh.app.features.reports.domain.model.OsmLatLng
-import com.gowayki.nesh.app.features.reports.domain.model.OsmMarkerType
 import com.gowayki.nesh.app.features.reports.domain.model.ReportItem
-import com.gowayki.nesh.app.features.reports.domain.model.ReportStatus
 import com.gowayki.nesh.app.features.reports.presentation.components.OsmMapState
 import com.gowayki.nesh.app.features.sos.domain.model.SosMemory
+import com.gowayki.nesh.core.network.platformHttpClient
 import io.ktor.client.HttpClient
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.request.get
@@ -192,7 +190,7 @@ class ReportsViewModel : ViewModel() {
         }
     }
 
-    private fun osmClient(): HttpClient = client ?: HttpClient {
+    private fun osmClient(): HttpClient = client ?: platformHttpClient {
         install(HttpTimeout) {
             requestTimeoutMillis = 15_000
             connectTimeoutMillis = 8_000

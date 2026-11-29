@@ -4,7 +4,7 @@ package com.gowayki.nesh.app.features.sos.presentation.components
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import com.gowayki.nesh.app.features.reports.presentation.StateFlow.ReportsViewModel
+import com.gowayki.nesh.app.features.reports.presentation.stateflow.ReportsViewModel
 import com.gowayki.nesh.app.features.reports.presentation.components.OsmMarker
 
 expect @Composable fun SosHeatMap(

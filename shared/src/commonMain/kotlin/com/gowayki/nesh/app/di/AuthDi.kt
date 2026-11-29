@@ -1,6 +1,6 @@
 package com.gowayki.nesh.app.di
 
-import com.gowayki.nesh.app.features.sign_in.presentation.StateFlow.AuthViewModel
+import com.gowayki.nesh.app.features.sign_in.presentation.stateflow.AuthViewModel
 import com.gowayki.nesh.data.repository.KtorAuthRepository
 import com.gowayki.nesh.domain.repository.AuthRepository
 

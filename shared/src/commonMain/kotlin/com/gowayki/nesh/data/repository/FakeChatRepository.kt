@@ -72,6 +72,9 @@ class FakeChatRepository(
             .map { all -> all[conversationId].orEmpty().filterNot { it.id in mensajesBorrados } }
             .distinctUntilChanged()
 
+    override fun messagesLoaded(conversationId: String): Flow<Boolean> =
+        kotlinx.coroutines.flow.flowOf(true)
+
     override suspend fun sendMessage(
         conversationId: String,
         text: String,

@@ -43,8 +43,8 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import com.gowayki.nesh.core.theme.src.core.AppColors
-import com.gowayki.nesh.core.theme.src.core.AppSpacing
+import com.gowayki.nesh.core.theme.core.AppColors
+import com.gowayki.nesh.core.theme.core.AppSpacing
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.roundToInt

@@ -1,9 +1,9 @@
-package com.gowayki.nesh.core.theme.src
+package com.gowayki.nesh.core.theme
 
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
-import com.gowayki.nesh.core.theme.src.core.AppColors
+import com.gowayki.nesh.core.theme.core.AppColors
 
 // Esquema claro Nesh — verde salvia + azul profundo + beige.
 // Las variantes Material se derivan del color base con opacidad.

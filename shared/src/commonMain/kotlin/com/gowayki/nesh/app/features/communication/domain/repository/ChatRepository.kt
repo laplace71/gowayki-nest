@@ -21,6 +21,12 @@ interface ChatRepository {
     fun messages(conversationId: String): Flow<List<Message>>
 
     /**
+     * true cuando la carga INICIAL de mensajes desde el backend terminó.
+     * La caché local se muestra antes, pero el loader debe esperar a esto.
+     */
+    fun messagesLoaded(conversationId: String): Flow<Boolean>
+
+    /**
      * Envía un mensaje. El mensaje aparece de inmediato con estado SENDING y
      * el repositorio lo marca como DELIVERED a los pocos milisegundos.
      */

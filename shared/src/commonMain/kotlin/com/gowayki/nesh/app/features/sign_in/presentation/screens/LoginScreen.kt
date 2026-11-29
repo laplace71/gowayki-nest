@@ -47,16 +47,17 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.gowayki.nesh.app.common.ui.shared.WaykiBackButton
 import com.gowayki.nesh.app.common.ui.shared.WaykiLink
+import com.gowayki.nesh.app.common.ui.shared.WaykiLoadingOverlay
 import com.gowayki.nesh.app.common.ui.shared.WaykiNumpad
 import com.gowayki.nesh.app.common.ui.shared.WaykiPinDots
 import com.gowayki.nesh.app.common.ui.shared.WaykiSubtitle
 import com.gowayki.nesh.app.common.ui.shared.WaykiSwitchAuth
 import com.gowayki.nesh.app.common.ui.shared.WaykiTextField
 import com.gowayki.nesh.app.common.ui.shared.WaykiTitle
-import com.gowayki.nesh.core.theme.src.AppTextStyles
-import com.gowayki.nesh.core.theme.src.core.AppColors
-import com.gowayki.nesh.core.theme.src.core.AppRadius
-import com.gowayki.nesh.core.theme.src.core.AppSpacing
+import com.gowayki.nesh.core.theme.AppTextStyles
+import com.gowayki.nesh.core.theme.core.AppColors
+import com.gowayki.nesh.core.theme.core.AppRadius
+import com.gowayki.nesh.core.theme.core.AppSpacing
 import com.gowayki.nesh.domain.model.AuthPolicy
 
 enum class LoginStatus {
@@ -83,11 +84,13 @@ fun LoginScreen(
     onSupportClick: () -> Unit,
     onDniChange: (String) -> Unit = {},
     onRegisterClick: () -> Unit = {},
+    isLoading: Boolean = false,
 ) {
     val isBlocked = state.status == LoginStatus.BLOCKED
     val isError = state.status == LoginStatus.ERROR
     var showDniDialog by remember { mutableStateOf(false) }
 
+    Box(Modifier.fillMaxSize()) {
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -165,7 +168,7 @@ fun LoginScreen(
         }
 
         WaykiNumpad(
-            isEnabled = !isBlocked,
+            isEnabled = !isBlocked && !isLoading,
             onNumberClick = onNumberClick,
             onDeleteClick = onDeleteClick,
             modifier = Modifier.padding(horizontal = AppSpacing.sm),
@@ -183,7 +186,10 @@ fun LoginScreen(
             link = "Crear cuenta",
             onClick = onRegisterClick,
         )
+
     }
+
+    WaykiLoadingOverlay(isLoading)
 
     if (showDniDialog) {
         ChangeDniDialog(
@@ -194,6 +200,7 @@ fun LoginScreen(
                 showDniDialog = false
             },
         )
+    }
     }
 }
 

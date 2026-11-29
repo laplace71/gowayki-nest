@@ -42,6 +42,7 @@ import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
@@ -86,6 +87,9 @@ class KtorChatRepository : ChatRepository {
      */
     private val hiddenPorCuenta = mutableMapOf<String, List<Conversation>>()
     private var hiddenCargadoPara: String? = null
+
+    /** Chats cuya carga inicial desde el backend ya terminó (para el loader). */
+    private val _mensajesCargados = MutableStateFlow<Set<String>>(emptySet())
 
     /**
      * Grupos con eliminación pedida: desaparecen de las listas normales, pero
@@ -147,41 +151,18 @@ class KtorChatRepository : ChatRepository {
     override fun activeSubrouteLabel(): String? = getActiveConcreteSubroute()?.name?.trim()
 
     /**
-     * Clave de subruta efectiva de una conversación del backend. Si el grupo es
-     * manual y no trae clave, lo anclamos a la subruta activa (una sola vez) para
-     * que no se muestre en las demás. Los chats privados nunca se anclan.
+     * Clave de subruta de una conversación del backend: la que manda el backend
+     * o, si es un grupo manual creado en este dispositivo, el ancla local.
+     * Nunca se inventa una clave a partir de la subruta activa: hacerlo hacía
+     * que un grupo de otra subruta se "adoptara" como propio y se viera en todas.
      */
-    private fun effectiveClaveRuta(dto: ConversacionResponseDto): String? {
-        claveRutaValida(dto.claveRuta)?.let { return it }
-        if (!dto.esGrupo) return null
-        manualGroupSubroutes[dto.id]?.let { return it }
-        val clave = getActiveConcreteSubroute()?.let(::routeGroupKey) ?: return null
-        manualGroupSubroutes[dto.id] = clave
-        persist()
-        return clave
-    }
-
-    /** Igual que [effectiveClaveRuta] pero sin efectos: no ancla ni persiste. */
     private fun claveVisible(dto: ConversacionResponseDto): String? {
         claveRutaValida(dto.claveRuta)?.let { return it }
         if (!dto.esGrupo) return null
         return manualGroupSubroutes[dto.id]
     }
 
-    /**
-     * Una `claveRuta` es el id de una subruta concreta (SB-…), nunca el tipo
-     * de conversación ni un código de línea. Versiones anteriores guardaron
-     * literalmente "GRUPO_RUTA" y la UI mostraba "Subruta: GRUPO_RUTA".
-     * Descartarla aquí permite que el grupo se re-ancle a la subruta activa
-     * por su título en [effectiveClaveRuta].
-     */
-    private fun claveRutaValida(valor: String?): String? {
-        val clave = valor?.trim()?.takeIf { it.isNotBlank() } ?: return null
-        if (clave.equals("GRUPO_RUTA", ignoreCase = true)) return null
-        if (isLineCode(clave)) return null
-        if (clave.startsWith("GRUPO ", ignoreCase = true)) return null
-        return clave
-    }
+    private fun claveRutaValida(valor: String?): String? = claveSubrutaValida(valor)
 
     fun fetchColleagues() {
         val myId = UserSession.currentUserId ?: return
@@ -230,9 +211,9 @@ class KtorChatRepository : ChatRepository {
                 BackendChatApi.conversaciones().onSuccess { list ->
                     convId = list.firstOrNull { dto ->
                         dto.tipoConversacion == "GRUPO_RUTA" &&
-                            isRouteGroupDto(dto) && matchesRouteGroup(effectiveClaveRuta(dto), dto.titulo, route)
+                            isRouteGroupDto(dto) && matchesRouteGroup(claveVisible(dto), dto.titulo, route)
                     }?.id ?: list.firstOrNull { dto ->
-                        isRouteGroupDto(dto) && matchesRouteGroup(effectiveClaveRuta(dto), dto.titulo, route)
+                        isRouteGroupDto(dto) && matchesRouteGroup(claveVisible(dto), dto.titulo, route)
                     }?.id
                 }
             }
@@ -387,84 +368,66 @@ class KtorChatRepository : ChatRepository {
     private fun routeGroupTitle(route: com.gowayki.nesh.app.features.map.domain.model.CombiRoute): String =
         "GRUPO · ${route.name.trim()}"
 
+    /** Vista mínima de la subruta activa que consume la regla de visibilidad. */
+    private fun subrutaActivaDe(
+        route: com.gowayki.nesh.app.features.map.domain.model.CombiRoute
+    ): SubrutaActiva = SubrutaActiva(
+        clave = routeGroupKey(route),
+        nombre = route.name.trim(),
+        routeId = route.routeId,
+    )
+
     private fun matchesRouteGroup(
         claveRuta: String?,
         titulo: String?,
         route: com.gowayki.nesh.app.features.map.domain.model.CombiRoute
-    ): Boolean {
-        if (isLineLevelChat(titulo, claveRuta)) return false
-        val key = routeGroupKey(route)
-        val keyNorm = key.removePrefix("SB-").removePrefix("sb-").trim()
-
-        if (!claveRuta.isNullOrBlank()) {
-            val c = claveRuta.trim()
-            val cNorm = c.removePrefix("SB-").removePrefix("sb-").trim()
-            if (c.equals(key, ignoreCase = true) || (cNorm.isNotEmpty() && cNorm.equals(keyNorm, ignoreCase = true))) {
-                return true
-            }
-            if (c.equals(route.name.trim(), ignoreCase = true)) return true
-            if (route.routeId != null && c.equals(route.routeId, ignoreCase = true)) return true
-        }
-
-        val expectedTitle = routeGroupTitle(route)
-        if (!titulo.isNullOrBlank() && titulo.trim().equals(expectedTitle, ignoreCase = true)) {
-            return true
-        }
-        val cleanTitle = titulo?.removePrefix("GRUPO · ")?.removePrefix("GRUPO - ")?.trim()
-        if (!cleanTitle.isNullOrBlank() && cleanTitle.equals(route.name.trim(), ignoreCase = true)) {
-            return true
-        }
-        return false
-    }
+    ): Boolean = matchesSubruta(claveRuta, titulo, subrutaActivaDe(route))
 
     private fun isSameRouteGroup(
         conv: Conversation,
         route: com.gowayki.nesh.app.features.map.domain.model.CombiRoute
-    ): Boolean = isRouteGroup(conv) && matchesRouteGroup(conv.claveRuta, conv.title, route)
-
-    private fun isRouteGroup(conv: Conversation): Boolean =
-        isLineLevelChat(conv.title, conv.claveRuta) ||
-        conv.tipoConversacion == "GRUPO_RUTA" ||
-        (conv.isGroup && (conv.title.startsWith("GRUPO · ") || conv.title.startsWith("GRUPO - "))) ||
-        !conv.claveRuta.isNullOrBlank()
+    ): Boolean = conv.isGroup && matchesRouteGroup(conv.claveRuta, conv.title, route)
 
     private fun isRouteGroupDto(dto: ConversacionResponseDto): Boolean =
         isLineLevelChat(dto.titulo, dto.claveRuta) ||
         dto.tipoConversacion == "GRUPO_RUTA" ||
         (dto.esGrupo && (dto.titulo.startsWith("GRUPO · ") || dto.titulo.startsWith("GRUPO - "))) ||
-        !dto.claveRuta.isNullOrBlank()
-
-    /** Un grupo de otra subruta (o de una línea) no debe verse en este dispositivo. */
-    private fun belongsOnThisDevice(conv: Conversation, active: com.gowayki.nesh.app.features.map.domain.model.CombiRoute?): Boolean {
-        if (isLineLevelChat(conv.title, conv.claveRuta)) return false
-        if (!isRouteGroup(conv)) return true
-        if (active == null) return false
-        return matchesRouteGroup(conv.claveRuta, conv.title, active)
-    }
+        // Backend antiguo: no enviaba `tipoConversacion` y solo guardaba la
+        // clave en los grupos de ruta. Un GRUPO manual ya trae su tipo, así que
+        // su clave (ancla de subruta) no lo convierte en grupo de ruta.
+        (dto.tipoConversacion == null && !dto.claveRuta.isNullOrBlank())
 
     /**
-     * Misma regla para la lista de conversaciones y para el badge: un chat de
-     * línea o de otra subruta no existe en este dispositivo. Se comparte para
-     * que el puntito de Comunicación nunca cuente mensajes que la pantalla no
-     * muestra.
+     * Regla única de visibilidad (ver [chatVisibleEnSubruta]). La lista, los
+     * archivados, la restauración y el badge usan la MISMA función para que un
+     * chat de otra subruta no pueda colarse por un camino distinto.
+     *
+     * Solo lectura: el badge la llama cada 20 s. Anclar grupos aquí (como hacía
+     * `effectiveClaveRuta`) "adoptaba" un grupo ajeno a la subruta actual.
      */
     private fun visibleOnThisDevice(
         dto: ConversacionResponseDto,
         activeRoute: com.gowayki.nesh.app.features.map.domain.model.CombiRoute?,
-    ): Boolean {
-        // Limpiar un chat es solo visual: el grupo SIGUE en la lista aunque no
-        // haya mensajes nuevos. Los mensajes anteriores se ocultan al mapear,
-        // no se elimina la conversación.
-        // Solo lectura: el filtro lo usa también el badge cada 20 s. Llamar a
-        // effectiveClaveRuta aquí anclaba grupos sin clave a la subruta actual
-        // antes de que el chofer abriese Comunicación.
-        val clave = claveVisible(dto)
-        if (isLineLevelChat(dto.titulo, clave)) return false
-        if (isRouteGroupDto(dto.copy(claveRuta = clave))) {
-            return activeRoute != null && matchesRouteGroup(clave, dto.titulo, activeRoute)
-        }
-        return true // privados
-    }
+    ): Boolean = chatVisibleEnSubruta(
+        esGrupo = dto.esGrupo,
+        titulo = dto.titulo,
+        claveRuta = claveVisible(dto),
+        tipoConversacion = dto.tipoConversacion,
+        esProtegido = dto.esProtegido,
+        activa = activeRoute?.let(::subrutaActivaDe),
+    )
+
+    private fun visibleOnThisDevice(
+        conv: Conversation,
+        activeRoute: com.gowayki.nesh.app.features.map.domain.model.CombiRoute?,
+    ): Boolean = chatVisibleEnSubruta(
+        esGrupo = conv.isGroup,
+        titulo = conv.title,
+        claveRuta = conv.claveRuta,
+        tipoConversacion = conv.tipoConversacion,
+        esProtegido = conv.esProtegido,
+        activa = activeRoute?.let(::subrutaActivaDe),
+    )
 
     private fun observeSelectedRoute() {
         // Escuchamos el evento explícito de confirmación, no el StateFlow:
@@ -529,28 +492,38 @@ class KtorChatRepository : ChatRepository {
             // Entrar a la subruta une al grupo de esa clave. Quien ya está ahí
             // se reencuentra; el backend saca al chofer de las otras subrutas.
             if (debeUnirse && ensureRouteGroup && activeRoute != null && clave != null && joinedRouteClave != clave) {
-                joinMutex.withLock {
-                    if (joinedRouteClave != clave) {
-                        val joined = BackendChatApi.crearConversacion(
-                            CrearConversacionRequestDto(
-                                titulo = routeGroupTitle(activeRoute),
-                                esGrupo = true,
-                                tipoConversacion = "GRUPO_RUTA",
-                                claveRuta = clave,
-                                createdBy = myId,
-                                participanteIds = listOf(myId)
-                            )
-                        )
-                        if (joined.isSuccess) joinedRouteClave = clave
+                // Acotamos el join a 10 s: si el backend tarda, no bloqueamos
+                // el refresh ni el loading de la lista indefinidamente.
+                runCatching {
+                    withTimeout(10_000) {
+                        joinMutex.withLock {
+                            if (joinedRouteClave != clave) {
+                                val joined = BackendChatApi.crearConversacion(
+                                    CrearConversacionRequestDto(
+                                        titulo = routeGroupTitle(activeRoute),
+                                        esGrupo = true,
+                                        tipoConversacion = "GRUPO_RUTA",
+                                        claveRuta = clave,
+                                        createdBy = myId,
+                                        participanteIds = listOf(myId)
+                                    )
+                                )
+                                if (joined.isSuccess) joinedRouteClave = clave
+                            }
+                        }
                     }
                 }
             } else if (clave == null) {
                 joinedRouteClave = null
             }
 
-            BackendChatApi.conversaciones().onSuccess { list ->
-                filterAndEmitConversations(list, anchorManualGroups)
-                if (ensureRouteGroup && clave != null) fetchColleagues()
+            // Blindaje: si la red falla o tarda, no propagamos la excepción ni
+            // dejamos el loading colgado; el polling de 45 s reintenta.
+            runCatching {
+                BackendChatApi.conversaciones().onSuccess { list ->
+                    filterAndEmitConversations(list, anchorManualGroups)
+                    if (ensureRouteGroup && clave != null) fetchColleagues()
+                }
             }
         }
     }
@@ -588,10 +561,34 @@ class KtorChatRepository : ChatRepository {
         // Los grupos de ruta de otra subruta tampoco se muestran: cada subruta
         // es un chat aparte. C2…C11 no agrupan a nadie.
         val activeRoute = getActiveConcreteSubroute()
+        // Un grupo manual sin clave (el backend ignora `claveRuta` en los GRUPO
+        // normales) se ancla a la subruta activa la primera vez que el chofer
+        // abre la bandeja. Así deja de verse en las demás subrutas sin
+        // desaparecer de la suya. Solo en interacción explícita: el badge no
+        // debe "adoptar" grupos por su cuenta.
+        if (anchorManualGroups && activeRoute != null) {
+            val claveActiva = routeGroupKey(activeRoute)
+            list.asSequence()
+                .filter { it.esGrupo }
+                .filter { claveRutaValida(it.claveRuta) == null }
+                // Los GRUPO · X ya se resuelven por título: anclarlos aquí
+                // mostraría en esta subruta un grupo que es de otra. La clave
+                // ya se descartó, así que solo el tipo y el título deciden.
+                .filterNot { dto ->
+                    dto.tipoConversacion.equals("GRUPO_RUTA", ignoreCase = true) ||
+                        dto.titulo.startsWith("GRUPO · ") ||
+                        dto.titulo.startsWith("GRUPO - ")
+                }
+                .forEach { dto ->
+                    if (!manualGroupSubroutes.containsKey(dto.id)) {
+                        manualGroupSubroutes[dto.id] = claveActiva
+                    }
+                }
+        }
         val filtered = list.filter { visibleOnThisDevice(it, activeRoute) }
         val existingById = (_conversations.value + _archived.value).associateBy { it.id }
         val mapped = filtered.map { dto ->
-            val fresh = mapDtoToConversation(dto, anchorManualGroups)
+            val fresh = mapDtoToConversation(dto)
             val existing = existingById[dto.id]
             // Solo un reingreso explícito a la subruta (join confirmado) debe
             // limpiar el "saliste": un refresh cualquiera no te reincorpora.
@@ -642,7 +639,7 @@ class KtorChatRepository : ChatRepository {
         // los borres tú. Se conservan tal cual estaban guardados localmente.
         val serverIds = mapped.map { it.id }.toSet()
         val keptLeft = _conversations.value.filter { conv ->
-            conv.hasLeft && conv.id !in serverIds && belongsOnThisDevice(conv, activeRoute)
+            conv.hasLeft && conv.id !in serverIds && visibleOnThisDevice(conv, activeRoute)
         }
         val merged = (mapped + keptLeft)
             .distinctBy { it.id } // ids únicos: son las keys del LazyColumn
@@ -662,8 +659,12 @@ class KtorChatRepository : ChatRepository {
     /** Refresca el total que muestra el puntito en la barra inferior. */
     private fun actualizarBadgeNoLeidos() {
         val abiertas = watchedConversations.value
+        val activa = getActiveConcreteSubroute()
         com.gowayki.nesh.app.common.ui.shared.ChatUnreadBadge.total =
             _conversations.value
+                // La lista puede traer chats de la subruta anterior hasta que
+                // llegue el refresco: el badge cuenta solo los visibles.
+                .filter { visibleOnThisDevice(it, activa) }
                 // El chat que está abierto YA fue visto: nunca cuenta para el badge.
                 .filterNot { it.id in abiertas }
                 .sumOf { it.unreadCount.coerceAtLeast(0) }
@@ -672,10 +673,26 @@ class KtorChatRepository : ChatRepository {
     override fun conversations(): Flow<List<Conversation>> {
         // Abrir la bandeja es interacción explícita: se anclan los grupos manuales.
         refreshConversations(ensureRouteGroup = false, anchorManualGroups = true)
-        return _conversations.asStateFlow()
+        // Se filtra también al emitir: al cambiar de subruta la lista vieja no
+        // debe seguir viéndose mientras llega la respuesta del backend.
+        return _conversations
+            .map { list ->
+                val activa = getActiveConcreteSubroute()
+                list.filter { visibleOnThisDevice(it, activa) }
+            }
+            .distinctUntilChanged()
     }
 
-    override fun archived(): Flow<List<Conversation>> = _archived.asStateFlow()
+    override fun archived(): Flow<List<Conversation>> =
+        _archived
+            .map { list ->
+                val activa = getActiveConcreteSubroute()
+                list.filter { visibleOnThisDevice(it, activa) }
+            }
+            .distinctUntilChanged()
+
+    override fun messagesLoaded(conversationId: String): Flow<Boolean> =
+        _mensajesCargados.map { conversationId in it }.distinctUntilChanged()
 
     override fun messages(conversationId: String): Flow<List<Message>> {
         fetchMessages(conversationId)
@@ -780,6 +797,9 @@ class KtorChatRepository : ChatRepository {
                     }
                 }
             } finally {
+                // La carga inicial terminó (con o sin datos): el loader puede
+                // apagarse. Si el backend falló, se muestra la caché local.
+                _mensajesCargados.update { it + conversationId }
                 fetchMutex.withLock { fetchingMessages.remove(conversationId) }
             }
         }
@@ -1071,21 +1091,35 @@ class KtorChatRepository : ChatRepository {
         if (UserSession.currentUserId == null) {
             return Result.failure(IllegalStateException("Sesión sin usuario"))
         }
-        BackendChatApi.ocultarConversacion(conversationId).getOrElse { return Result.failure(it) }
-
         val conv = _conversations.value.firstOrNull { it.id == conversationId }
             ?: _archived.value.firstOrNull { it.id == conversationId }
+
+        // Optimista: sacar el chat de la lista al instante para que la animación
+        // de desaparición (fadeOut del animateItem) se vea sin esperar al backend.
         _conversations.update { list -> list.filterNot { it.id == conversationId } }
         _archived.update { list -> list.filterNot { it.id == conversationId } }
         if (conv != null) {
             _hidden.update { listOf(conv) + it.filterNot { c -> c.id == conversationId } }
         }
-        // Los mensajes se conservan: si el usuario restaura el chat, vuelven.
         persist()
-        return Result.success(Unit)
+
+        // Sincronizar con el backend; si falla, revertir para no perder el chat.
+        val result = BackendChatApi.ocultarConversacion(conversationId)
+        if (result.isFailure && conv != null) {
+            _hidden.update { list -> list.filterNot { it.id == conversationId } }
+            _conversations.update { list -> listOf(conv) + list.filterNot { it.id == conversationId } }
+            persist()
+        }
+        return result
     }
 
-    override fun hiddenConversations(): Flow<List<Conversation>> = _hidden.asStateFlow()
+    override fun hiddenConversations(): Flow<List<Conversation>> =
+        _hidden
+            .map { list ->
+                val activa = getActiveConcreteSubroute()
+                list.filter { visibleOnThisDevice(it, activa) }
+            }
+            .distinctUntilChanged()
 
     override suspend fun restaurarConversacion(conversationId: String): Result<Unit> {
         if (UserSession.currentUserId == null) {
@@ -1202,9 +1236,13 @@ class KtorChatRepository : ChatRepository {
         val idx = _archived.value.indexOfFirst { it.id == conversationId }
         if (idx >= 0) {
             val c = _archived.value[idx]
-            _archived.update { it.filterNot { x -> x.id == conversationId } }
-            _conversations.update { listOf(c) + it }
-            persist()
+            // Un chat de otra subruta no se puede desarchivar aquí: seguiría
+            // invisible y volvería a la lista de conversaciones.
+            if (visibleOnThisDevice(c, getActiveConcreteSubroute())) {
+                _archived.update { it.filterNot { x -> x.id == conversationId } }
+                _conversations.update { listOf(c) + it }
+                persist()
+            }
         }
         return Result.success(Unit)
     }
@@ -1383,7 +1421,7 @@ class KtorChatRepository : ChatRepository {
         return dto.contenidoTexto?.takeIf { it.isNotBlank() } ?: dto.emisorNombre ?: "Sin mensajes"
     }
 
-    private fun mapDtoToConversation(dto: ConversacionResponseDto, anchorManualGroups: Boolean = false): Conversation {
+    private fun mapDtoToConversation(dto: ConversacionResponseDto): Conversation {
         val previewText = textoPreview(dto.ultimoMensaje)
         // No inventar participantes: "Conductor 1", "Conductor 2"… no son
         // usuarios reales y hacen que el grupo parezca lleno de cuentas nuevas.
@@ -1400,7 +1438,7 @@ class KtorChatRepository : ChatRepository {
             lastMessageId = dto.ultimoMensaje?.id,
             members = emptyList(),
             tipoConversacion = dto.tipoConversacion,
-            claveRuta = if (anchorManualGroups) effectiveClaveRuta(dto) else claveVisible(dto),
+            claveRuta = claveVisible(dto),
             createdBy = dto.createdBy,
             miRol = dto.miRol,
             eliminacionPendiente = dto.eliminacionPendiente,
@@ -1459,6 +1497,7 @@ class KtorChatRepository : ChatRepository {
         _eliminacionesPendientes.value = emptyList()
         mensajesBorrados.clear()
         chatsLimpiados.clear()
+        _mensajesCargados.value = emptySet()
         manualGroupSubroutes.clear()
         watchedConversations.value = emptySet()
         com.gowayki.nesh.app.common.ui.shared.ChatUnreadBadge.total = 0
@@ -1670,6 +1709,7 @@ class KtorChatRepository : ChatRepository {
         _messages.value = emptyMap()
         mensajesBorrados.clear()
         chatsLimpiados.clear()
+        _mensajesCargados.value = emptySet()
         manualGroupSubroutes.clear()
         watchedConversations.value = emptySet()
         hiddenPorCuenta.clear()

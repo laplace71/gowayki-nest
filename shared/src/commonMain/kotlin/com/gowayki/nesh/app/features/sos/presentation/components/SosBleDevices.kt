@@ -30,8 +30,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.gowayki.nesh.app.features.sos.domain.model.BleDevice
-import com.gowayki.nesh.app.features.sos.presentation.StateFlow.SosViewModel
-import com.gowayki.nesh.core.theme.src.core.AppColors
+import com.gowayki.nesh.app.features.sos.presentation.stateflow.SosViewModel
+import com.gowayki.nesh.core.theme.core.AppColors
 import compose.icons.FeatherIcons
 import compose.icons.feathericons.Bluetooth
 import compose.icons.feathericons.Check

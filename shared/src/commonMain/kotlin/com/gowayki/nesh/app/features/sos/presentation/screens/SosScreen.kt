@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import com.gowayki.nesh.app.common.ui.shared.WaykiCascadeItem
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
@@ -38,17 +40,17 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.gowayki.nesh.app.common.ui.shared.WaykiBackButton
 import com.gowayki.nesh.app.features.reports.domain.model.ReportItem
-import com.gowayki.nesh.app.features.reports.presentation.StateFlow.ReportsViewModel
+import com.gowayki.nesh.app.features.reports.presentation.stateflow.ReportsViewModel
 import com.gowayki.nesh.app.features.reports.presentation.components.OsmMarker
 import com.gowayki.nesh.app.common.util.currentTimeMillis
 import com.gowayki.nesh.app.features.sos.domain.model.SosMemory
 import com.gowayki.nesh.app.features.sos.presentation.components.SosBleDevices
 import com.gowayki.nesh.app.features.sos.presentation.components.SosHeatMap
-import com.gowayki.nesh.app.features.sos.presentation.StateFlow.SosViewModel
+import com.gowayki.nesh.app.features.sos.presentation.stateflow.SosViewModel
 import com.gowayki.nesh.app.features.communication.domain.repository.ChatRepository
 import com.gowayki.nesh.app.di.AppDi
-import com.gowayki.nesh.core.theme.src.AppTextStyles
-import com.gowayki.nesh.core.theme.src.core.AppColors
+import com.gowayki.nesh.core.theme.AppTextStyles
+import com.gowayki.nesh.core.theme.core.AppColors
 import compose.icons.FeatherIcons
 import compose.icons.feathericons.ChevronDown
 import compose.icons.feathericons.Crosshair
@@ -170,15 +172,17 @@ fun SosScreen(
                 modifier = Modifier.fillMaxWidth().weight(1f),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                items(sosPoints, key = { "${it.id}-${it.pos.lat}-${it.pos.lon}" }) { p ->
-                    SosSwipeCard(
-                        point = p,
-                        reportsVm = reportsVm,
-                        accuracyM = sosVm.ui.gps?.accuracyM,
-                        onDelete = { reportsVm.removeReport(p.id) },
-                        // Apretar la tarjeta vuela al punto en el mapa.
-                        onCardClick = { reportsVm.select(p.id) },
-                    )
+                itemsIndexed(sosPoints, key = { _, p -> "${p.id}-${p.pos.lat}-${p.pos.lon}" }) { index, p ->
+                    WaykiCascadeItem(index = index) {
+                        SosSwipeCard(
+                            point = p,
+                            reportsVm = reportsVm,
+                            accuracyM = sosVm.ui.gps?.accuracyM,
+                            onDelete = { reportsVm.removeReport(p.id) },
+                            // Apretar la tarjeta vuela al punto en el mapa.
+                            onCardClick = { reportsVm.select(p.id) },
+                        )
+                    }
                 }
             }
         }

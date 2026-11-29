@@ -1,4 +1,4 @@
-﻿package com.gowayki.nesh.core.theme.src.core
+﻿package com.gowayki.nesh.core.theme.core
 
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape

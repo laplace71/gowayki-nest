@@ -2,7 +2,7 @@
 // Vive a nivel raíz del NavHost (no lo recrea la navegación): BLE/GPS persisten.
 // Maneja dos tipos de presión: SINGLE (grabar audio) y TRIPLE (SOS/heatmap).
 @file:Suppress("SpellCheckingInspection")
-package com.gowayki.nesh.app.features.sos.presentation.StateFlow
+package com.gowayki.nesh.app.features.sos.presentation.stateflow
 
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf

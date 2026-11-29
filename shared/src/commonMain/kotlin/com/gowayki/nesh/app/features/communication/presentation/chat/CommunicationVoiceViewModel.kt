@@ -16,7 +16,6 @@ import com.gowayki.nesh.app.features.sos.domain.model.AudioRecorder
 import com.gowayki.nesh.app.features.sos.domain.model.RecordingState
 import com.gowayki.nesh.app.features.sos.domain.model.createAudioRecorder
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 

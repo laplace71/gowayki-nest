@@ -45,7 +45,9 @@ kotlin {
         androidMain.dependencies {
             implementation(libs.compose.uiToolingPreview)
             implementation(libs.compose.uiTooling)
-            implementation(libs.ktor.client.android)
+            // Solo OkHttp: tener también el motor Android (com.android.okhttp)
+            // dejaba la elección al ServiceLoader y su AsyncTimeout lanzaba
+            // "Unbalanced enter/exit" al cancelar peticiones.
             implementation(libs.ktor.client.okhttp)
             // Mapbox SOS (heatmap nativo + pins). Solo Android; iOS usa fallback OSM.
             implementation(libs.mapbox.android)

@@ -22,6 +22,7 @@ import kotlinx.coroutines.withContext
 class KtorAuthRepository : AuthRepository {
 
     private val client = HttpClientFactory.client
+    private val authClient = HttpClientFactory.authClient
     private val baseUrl = HttpClientFactory.baseUrl
 
     override suspend fun login(pin: String): Result<User> {
@@ -30,7 +31,7 @@ class KtorAuthRepository : AuthRepository {
 
     override suspend fun loginWithDni(dni: String, pin: String): Result<User> = withContext(Dispatchers.Default) {
         try {
-            val response: HttpResponse = client.post("$baseUrl/auth/login") {
+            val response: HttpResponse = authClient.post("$baseUrl/auth/login") {
                 setBody(LoginRequestDto(dni = dni.trim(), pin = pin.trim()))
             }
 
@@ -75,7 +76,7 @@ class KtorAuthRepository : AuthRepository {
     override suspend fun register(name: String, dni: String, phone: String, email: String, pin: String): Result<User> =
         withContext(Dispatchers.Default) {
         try {
-            val response: HttpResponse = client.post("$baseUrl/auth/registro") {
+            val response: HttpResponse = authClient.post("$baseUrl/auth/registro") {
                 setBody(
                     RegisterRequestDto(
                         nombre = name.trim(),
@@ -134,7 +135,7 @@ class KtorAuthRepository : AuthRepository {
             ?: return@withContext Result.failure(
                 IllegalArgumentException("Selecciona una subruta válida."))
         try {
-            val response: HttpResponse = client.post("$baseUrl/auth/registro-solicitud") {
+            val response: HttpResponse = authClient.post("$baseUrl/auth/registro-solicitud") {
                 setBody(RegistroSolicitudRequestDto(
                     nombre = name.trim(),
                     dni = dni.trim(),

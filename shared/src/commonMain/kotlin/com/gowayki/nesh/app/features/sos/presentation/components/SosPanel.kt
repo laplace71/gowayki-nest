@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -31,11 +30,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.gowayki.nesh.app.features.sos.presentation.StateFlow.SosViewModel
-import com.gowayki.nesh.core.theme.src.core.AppColors
+import com.gowayki.nesh.app.features.sos.presentation.stateflow.SosViewModel
+import com.gowayki.nesh.core.theme.core.AppColors
 import compose.icons.FeatherIcons
 import compose.icons.feathericons.Bluetooth
-import compose.icons.feathericons.Crosshair
 import compose.icons.feathericons.MapPin
 import compose.icons.feathericons.Zap
 

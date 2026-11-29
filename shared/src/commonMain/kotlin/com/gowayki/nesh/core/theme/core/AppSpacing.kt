@@ -1,4 +1,4 @@
-﻿package com.gowayki.nesh.core.theme.src.core
+﻿package com.gowayki.nesh.core.theme.core
 
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp

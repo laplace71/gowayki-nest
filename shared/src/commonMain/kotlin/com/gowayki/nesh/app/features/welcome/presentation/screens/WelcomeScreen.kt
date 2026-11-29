@@ -33,7 +33,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.layout.ContentScale
@@ -43,11 +42,10 @@ import androidx.compose.ui.unit.dp
 import com.gowayki.nesh.app.common.ui.shared.WaykiLink
 import com.gowayki.nesh.app.common.ui.shared.WaykiPrimaryButton
 import com.gowayki.nesh.app.common.ui.shared.WaykiBackground
-import com.gowayki.nesh.app.common.ui.shared.WaykiRoads
-import com.gowayki.nesh.core.theme.src.AppTextStyles
-import com.gowayki.nesh.core.theme.src.core.AppColors
-import com.gowayki.nesh.core.theme.src.core.AppRadius
-import com.gowayki.nesh.core.theme.src.core.AppSpacing
+import com.gowayki.nesh.core.theme.AppTextStyles
+import com.gowayki.nesh.core.theme.core.AppColors
+import com.gowayki.nesh.core.theme.core.AppRadius
+import com.gowayki.nesh.core.theme.core.AppSpacing
 import gowaykinesh.shared.generated.resources.Res
 import gowaykinesh.shared.generated.resources.logo
 import org.jetbrains.compose.resources.painterResource

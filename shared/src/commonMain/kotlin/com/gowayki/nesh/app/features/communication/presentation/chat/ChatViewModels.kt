@@ -120,6 +120,10 @@ class ChatViewModel(
     var messages by mutableStateOf<List<Message>>(emptyList())
         private set
 
+    /** true hasta que llega el primer resultado de mensajes (evita parpadeos). */
+    var loading by mutableStateOf(true)
+        private set
+
     var draft by mutableStateOf("")
         private set
 
@@ -134,7 +138,14 @@ class ChatViewModel(
             // Blindaje: si el repositorio alguna vez emite ids repetidos, el
             // LazyColumn del chat revienta por key duplicada. La UI nunca debe
             // recibir dos mensajes con el mismo id.
-            repo.messages(conversationId).collect { list -> messages = list.distinctBy { it.id } }
+            repo.messages(conversationId).collect { list ->
+                messages = list.distinctBy { it.id }
+            }
+        }
+        viewModelScope.launch {
+            // El loader depende de la carga REAL del backend, no de la caché
+            // local (que emite al instante y hacía parpadear el chat).
+            repo.messagesLoaded(conversationId).collect { loaded -> loading = !loaded }
         }
         viewModelScope.launch { repo.markAsRead(conversationId) }
         loadParticipants()

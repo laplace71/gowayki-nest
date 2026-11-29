@@ -38,10 +38,10 @@ import com.gowayki.nesh.app.common.ui.shared.WaykiPrimaryButton
 import com.gowayki.nesh.app.common.ui.shared.WaykiTextField
 import com.gowayki.nesh.app.common.ui.shared.WaykiTitle
 import com.gowayki.nesh.app.common.ui.shared.WaykiSubtitle
-import com.gowayki.nesh.core.theme.src.AppTextStyles
-import com.gowayki.nesh.core.theme.src.core.AppColors
-import com.gowayki.nesh.core.theme.src.core.AppSpacing
-import com.gowayki.nesh.core.theme.src.core.AppRadius
+import com.gowayki.nesh.core.theme.AppTextStyles
+import com.gowayki.nesh.core.theme.core.AppColors
+import com.gowayki.nesh.core.theme.core.AppSpacing
+import com.gowayki.nesh.core.theme.core.AppRadius
 
 @Composable
 fun RecoverAccessScreen(
@@ -49,10 +49,11 @@ fun RecoverAccessScreen(
     onBack: () -> Unit = {},
     onSupportClick: () -> Unit = {},
     isLoading: Boolean = false,
+    error: String? = null,
 ) {
     var dni by remember { mutableStateOf("") }
 
-    WaykiBackground(withRoads = false) {
+    WaykiBackground(withRoads = false, animateContent = true) {
         Column(
             Modifier
                 .fillMaxWidth()
@@ -151,6 +152,14 @@ fun RecoverAccessScreen(
                 style = AppTextStyles.waykiMini,
                 color = AppColors.slate
             )
+            if (error != null) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = error,
+                    style = AppTextStyles.waykiMini,
+                    color = AppColors.error
+                )
+            }
             
             Spacer(modifier = Modifier.height(32.dp))
             

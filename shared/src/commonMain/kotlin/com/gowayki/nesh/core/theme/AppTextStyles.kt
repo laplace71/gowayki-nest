@@ -1,4 +1,4 @@
-package com.gowayki.nesh.core.theme.src
+package com.gowayki.nesh.core.theme
 
 import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable

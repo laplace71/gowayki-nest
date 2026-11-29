@@ -6,7 +6,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import com.gowayki.nesh.app.navigation.WaykiNav
-import com.gowayki.nesh.core.theme.src.core.AppColors
+import com.gowayki.nesh.core.theme.core.AppColors
 
 // Misma ruta que el AppRootHost del git, con tu diseño: delega a tu NavHost
 // (tu LoginScreen ES el sign-in; welcome → login → register → pin).

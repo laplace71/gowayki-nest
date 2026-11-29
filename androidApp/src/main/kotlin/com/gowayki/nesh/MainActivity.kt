@@ -27,7 +27,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
-        super.onCreate(savedInstanceState)
+        super.onCreate(null)
 
         AppDi.start()
         // SOS BLE+GPS: registra contexto para los actual Android (sin tocar AppDi).

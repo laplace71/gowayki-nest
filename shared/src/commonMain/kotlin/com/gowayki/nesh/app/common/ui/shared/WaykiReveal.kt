@@ -1,66 +1,64 @@
 package com.gowayki.nesh.app.common.ui.shared
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.CubicBezierEasing
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.gowayki.nesh.core.theme.core.AppMotion
 
 /**
- * Revela contenido con una animación suave de entrada (fade + slide vertical).
+ * Aparición estilo Welcome, reutilizable en cualquier módulo:
+ * escala 0.92→1, opacidad 0→1 y una caída corta desde arriba, con la misma
+ * curva [AppMotion.enter] (LinearOutSlowInEasing) y duración [AppMotion.welcomeMs].
  *
- * Importante: antes se usaba `AnimatedVisibility(visible = true)`, que en la
- * primera composición NO anima nada (el estado inicial ya es visible). Ahora
- * arrancamos desde [MutableTransitionState] en `false` y lo encendemos en el
- * primer frame, así la entrada realmente se ve.
+ * El estado arranca en 0 y se enciende en el primer frame: con
+ * `animateFloatAsState(targetValue = 1f)` directo la animación nunca corría.
  *
- * En gama baja la animación se desactiva para evitar recomposición por frame
- * y mantener fluidez.
+ * Es solo opacidad y transform, así que la maneja el compositor sin coste de
+ * recomposición por frame.
  */
 @Composable
 fun WaykiReveal(
     modifier: Modifier = Modifier,
     delayMillis: Int = 0,
-    offsetY: Dp = 24.dp,
+    offsetY: Dp = 40.dp,
+    scaleFrom: Float = 0.92f,
     content: @Composable () -> Unit,
 ) {
-    if (!WaykiPerf.heavyAnimationsEnabled) {
-        Box(modifier = modifier) { content() }
-        return
-    }
+    var visible by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { visible = true }
 
-    val visibleState = remember { MutableTransitionState(false) }
-    LaunchedEffect(Unit) { visibleState.targetState = true }
-
-    val offsetPx = with(LocalDensity.current) { offsetY.roundToPx() }
-
-    AnimatedVisibility(
-        visibleState = visibleState,
-        modifier = modifier,
-        enter = fadeIn(
-            animationSpec = tween(
-                durationMillis = 420,
-                delayMillis = delayMillis,
-                easing = FastOutSlowInEasing
-            )
-        ) + slideInVertically(
-            initialOffsetY = { offsetPx },
-            animationSpec = tween(
-                durationMillis = 520,
-                delayMillis = delayMillis,
-                easing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
-            )
+    val appear by animateFloatAsState(
+        targetValue = if (visible) 1f else 0f,
+        animationSpec = tween(
+            durationMillis = AppMotion.welcomeMs,
+            delayMillis = delayMillis,
+            easing = AppMotion.enter,
         ),
+        label = "waykiReveal",
+    )
+
+    val offsetPx = with(LocalDensity.current) { offsetY.toPx() }
+    Box(
+        modifier = modifier
+            .graphicsLayer {
+                alpha = appear
+                scaleX = scaleFrom + (1f - scaleFrom) * appear
+                scaleY = scaleX
+                // Negativo: arranca arriba y cae hasta su posición final.
+                translationY = -offsetPx * (1f - appear)
+            }
     ) {
         content()
     }
