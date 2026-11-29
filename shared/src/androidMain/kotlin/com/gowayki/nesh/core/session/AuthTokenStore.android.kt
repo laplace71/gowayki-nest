@@ -4,27 +4,41 @@ import android.content.Context
 import com.gowayki.nesh.app.features.sos.domain.model.AndroidSosContext
 
 /**
- * Token de sesión SOLO en memoria.
+ * Persiste la sesión (token + usuario, serializados por SessionPersistence) en
+ * SharedPreferences. Así sobrevive a que maten la app desde multitarea.
  *
- * Antes se cifraba con Android Keystore y se persistía en SharedPreferences.
- * Eso dejaba un JWT huérfano tras matar la app desde multitarea: al reabrirla
- * el socket y las peticiones REST arrancaban con ese token viejo y la app
- * quedaba colgada ("se queda cargando").
- *
- * Ahora, como en iOS, el token vive únicamente en memoria: al cerrar la app
- * desde multitarea (o al ser matada por el sistema) se pierde y el siguiente
- * arranque obliga a iniciar sesión de nuevo. Evita por completo el estado
- * huérfano.
- *
- * El DNI (LastDniStore) SÍ se persiste, para no obligar a teclearlo cada vez.
+ * El valor puede contener un JWT vencido: SessionPersistence.validarlo() lo
+ * comprueba antes de usarlo y lo borra si ya no sirve.
  */
 actual object AuthTokenStore {
-    @Volatile
-    private var token: String? = null
+    private const val FILE = "wayki_session"
+    private const val KEY = "session_snapshot"
 
-    actual fun read(): String? = token?.takeIf { it.isNotBlank() }
+    @Volatile
+    private var cache: String? = null
+
+    actual fun read(): String? {
+        cache?.let { return it }
+        val guardado = runCatching {
+            AndroidSosContext.appContext
+                ?.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+                ?.getString(KEY, null)
+                ?.takeIf { it.isNotBlank() }
+        }.getOrNull()
+        cache = guardado
+        return guardado
+    }
 
     actual fun write(token: String?) {
-        this.token = token?.trim()?.takeIf { it.isNotBlank() }
+        val valor = token?.trim()?.takeIf { it.isNotBlank() }
+        cache = valor
+        runCatching {
+            val prefs = AndroidSosContext.appContext
+                ?.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+                ?: return
+            prefs.edit().apply {
+                if (valor == null) remove(KEY) else putString(KEY, valor)
+            }.apply()
+        }
     }
 }

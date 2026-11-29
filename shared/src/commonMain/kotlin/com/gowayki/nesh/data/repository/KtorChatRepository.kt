@@ -324,7 +324,7 @@ class KtorChatRepository : ChatRepository {
 
     /** Solo el código de subruta guardado en el turno. Nunca una línea general. */
     private fun exactSubrouteFromTurno(): com.gowayki.nesh.app.features.map.domain.model.CombiRoute? {
-        val turno = com.gowayki.nesh.core.session.TurnoSession.turno ?: return null
+        val turno = com.gowayki.nesh.core.session.TurnoSession.turnoDato ?: return null
         val code = turno.subrutaCodigo?.trim()?.takeIf { it.isNotBlank() && !isLineCode(it) }
         val name = turno.subrutaNombre?.trim()?.takeIf { it.isNotBlank() && !isLineCode(it) }
 

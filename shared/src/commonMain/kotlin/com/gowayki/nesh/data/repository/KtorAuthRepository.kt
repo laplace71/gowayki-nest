@@ -1,6 +1,7 @@
 package com.gowayki.nesh.data.repository
 
 import com.gowayki.nesh.core.network.HttpClientFactory
+import com.gowayki.nesh.core.session.SessionPersistence
 import com.gowayki.nesh.core.session.AuthTokenState
 import com.gowayki.nesh.core.session.UserSession
 import com.gowayki.nesh.data.entities.auth.CambiarPinRequestDto
@@ -49,8 +50,8 @@ class KtorAuthRepository : AuthRepository {
                         subrutaNombre = body.usuario.subrutaNombre
                     )
                     // Sin token el chat respondería 401: se guarda antes de dar
-                    // la sesión por iniciada.
-                    AuthTokenState.save(body.token)
+                    // la sesión por iniciada (y se persiste para sobrevivir al kill).
+                    SessionPersistence.guardar(body.token.orEmpty(), user)
                     UserSession.saveUser(user)
                     Result.success(user)
                 } else {
@@ -106,7 +107,7 @@ class KtorAuthRepository : AuthRepository {
                     subrutaId = dto.subrutaId,
                     subrutaNombre = dto.subrutaNombre,
                 )
-                AuthTokenState.save(body.token)
+                SessionPersistence.guardar(body.token.orEmpty(), user)
                 UserSession.saveUser(user)
                 Result.success(user)
             } else {
