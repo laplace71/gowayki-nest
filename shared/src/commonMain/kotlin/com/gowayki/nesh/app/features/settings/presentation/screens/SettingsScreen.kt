@@ -85,7 +85,6 @@ import com.gowayki.nesh.core.session.UserSession
 import com.gowayki.nesh.app.features.home.presentation.components.RouteAssignmentDialog
 import com.gowayki.nesh.core.theme.ThemeManager
 import com.gowayki.nesh.app.features.map.presentation.SelectedRouteHolder
-import com.gowayki.nesh.app.features.map.domain.model.ArequipaRoutes
 import com.gowayki.nesh.app.common.ui.shared.ToastManager
 import com.gowayki.nesh.app.features.sos.presentation.stateflow.SosViewModel
 import com.gowayki.nesh.app.features.sos.presentation.components.SosBleDevices

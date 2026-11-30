@@ -9,6 +9,7 @@ package com.gowayki.nesh.app.features.welcome.presentation.screens
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -54,7 +55,7 @@ import org.jetbrains.compose.resources.painterResource
 // El PNG se tiñe de blanco para destacar sobre la tarjeta hero azul.
 @Composable
 private fun BusIcon() {
-    androidx.compose.foundation.Image(
+    Image(
         painter = painterResource(Res.drawable.logo),
         contentDescription = "Wayki Nest",
         modifier = Modifier.size(AppSpacing.busIconWidth, AppSpacing.busIconHeight),
