@@ -6,7 +6,6 @@ import androidx.compose.runtime.setValue
 import com.gowayki.nesh.app.features.map.domain.model.CombiRoute
 import com.gowayki.nesh.data.entities.backend.BackendTurnoDto
 import com.gowayki.nesh.data.repository.BackendTurnosApi
-import kotlin.concurrent.Volatile
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -19,20 +18,6 @@ import kotlinx.coroutines.sync.withLock
 object TurnoSession {
     var turno by mutableStateOf<BackendTurnoDto?>(null)
         private set
-
-    /**
-     * Copia sin estado de Compose para la capa de datos. Las corrutinas (chat,
-     * GPS…) deben leer esta, no `turno`: leer un mutableStateOf fuera de un
-     * snapshot lanza IllegalStateException al restaurar una sesión en arranque.
-     */
-    @Volatile
-    var turnoDato: BackendTurnoDto? = null
-        private set
-
-    private fun ponerTurno(nuevo: BackendTurnoDto?) {
-        turno = nuevo
-        turnoDato = nuevo
-    }
 
     /** Turnos activos del sistema; sirve para saber qué unidades están ocupadas. */
     var activeTurnos by mutableStateOf<List<BackendTurnoDto>>(emptyList())
@@ -138,7 +123,7 @@ object TurnoSession {
                 val consulta = BackendTurnosApi.turnoActivo(choferId)
                 consulta
                     .onSuccess { nuevo ->
-                        ponerTurno(nuevo)
+                        turno = nuevo
                         val subrutaId = nuevo?.subrutaCodigo?.takeIf { it.isNotBlank() }
                         val seleccionActual = holder.selected.value
                         val yaSeleccionada = subrutaId != null && (
@@ -177,7 +162,7 @@ object TurnoSession {
 
     /** Guarda el turno recién asignado. */
     fun set(nuevo: BackendTurnoDto) {
-        ponerTurno(nuevo)
+        turno = nuevo
         activeTurnos = activeTurnos.filterNot { it.id == nuevo.id } + nuevo
         loaded = true
         error = null
@@ -186,14 +171,14 @@ object TurnoSession {
     /** Quita el turno actual (p. ej. al cambiar de unidad) sin borrar los demás. */
     fun clearTurno() {
         val id = turno?.id
-        ponerTurno(null)
+        turno = null
         activeTurnos = if (id != null) activeTurnos.filterNot { it.id == id } else activeTurnos
         loaded = true
         error = null
     }
 
     fun clear() {
-        ponerTurno(null)
+        turno = null
         activeTurnos = emptyList()
         loaded = false
         error = null

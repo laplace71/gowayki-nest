@@ -46,6 +46,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.gowayki.nesh.app.common.ui.shared.WaykiBackButton
+import com.gowayki.nesh.app.common.ui.shared.WaykiErrorText
 import com.gowayki.nesh.app.common.ui.shared.WaykiLink
 import com.gowayki.nesh.app.common.ui.shared.WaykiLoadingOverlay
 import com.gowayki.nesh.app.common.ui.shared.WaykiNumpad
@@ -58,14 +59,24 @@ import com.gowayki.nesh.core.theme.AppTextStyles
 import com.gowayki.nesh.core.theme.core.AppColors
 import com.gowayki.nesh.core.theme.core.AppRadius
 import com.gowayki.nesh.core.theme.core.AppSpacing
-
-import com.gowayki.nesh.app.features.sign_in.presentation.stateflow.LoginPhase
-import com.gowayki.nesh.app.features.sign_in.presentation.stateflow.LoginViewState
 import com.gowayki.nesh.domain.model.AuthPolicy
+
+enum class LoginStatus {
+    NORMAL, ERROR, BLOCKED
+}
+
+data class LoginUiState(
+    val pin: String = "",
+    val status: LoginStatus = LoginStatus.NORMAL,
+    val attemptsLeft: Int = AuthPolicy.MAX_INTENTOS,
+    val blockTimerSeconds: Int = 0,
+    /** Motivo legible del fallo (PIN incorrecto, cuenta bloqueada, sin internet…). */
+    val errorMessage: String? = null,
+)
 
 @Composable
 fun LoginScreen(
-    state: LoginViewState,
+    state: LoginUiState,
     activeDni: String,
     onNumberClick: (Int) -> Unit,
     onDeleteClick: () -> Unit,
@@ -74,10 +85,12 @@ fun LoginScreen(
     onSupportClick: () -> Unit,
     onDniChange: (String) -> Unit = {},
     onRegisterClick: () -> Unit = {},
+    isLoading: Boolean = false,
+    /** Error general del ViewModel (red, timeout) cuando el PIN no tiene motivo propio. */
+    error: String? = null,
 ) {
-    val isBlocked = state.phase == LoginPhase.BLOCKED
-    val isError = state.phase == LoginPhase.FAILED
-    val isLoading = state.phase == LoginPhase.SUBMITTING
+    val isBlocked = state.status == LoginStatus.BLOCKED
+    val isError = state.status == LoginStatus.ERROR
     var showDniDialog by remember { mutableStateOf(false) }
 
     Box(Modifier.fillMaxSize()) {
@@ -123,15 +136,13 @@ fun LoginScreen(
 
             Spacer(Modifier.height(AppSpacing.xl))
 
-            val titleText = when (state.phase) {
-                LoginPhase.READY, LoginPhase.SUBMITTING -> "Ingresa tu PIN"
-                LoginPhase.FAILED -> "Probemos otra vez"
-                LoginPhase.BLOCKED -> "Una pausa segura"
-                LoginPhase.SUCCESS -> "Listo"
+            val titleText = when (state.status) {
+                LoginStatus.NORMAL -> "Ingresa tu PIN"
+                LoginStatus.ERROR -> "Probemos otra vez"
+                LoginStatus.BLOCKED -> "Una pausa segura"
             }
-            val subtitleText = when (state.phase) {
-                LoginPhase.BLOCKED -> "Por tu seguridad, el acceso está bloqueado\ntemporalmente."
-                LoginPhase.FAILED -> "Revisa tu PIN o tu conexión e inténtalo de nuevo."
+            val subtitleText = when (state.status) {
+                LoginStatus.BLOCKED -> "Por tu seguridad, el acceso está bloqueado\ntemporalmente."
                 else -> "Tu código de 6 dígitos te conecta con tu ruta."
             }
 
@@ -155,6 +166,11 @@ fun LoginScreen(
             Spacer(Modifier.height(AppSpacing.md))
 
             LoginStatusBanner(state)
+            // El error general (red/timeout) antes no se veía en esta pantalla:
+            // el spinner se apagaba pero el usuario no recibía ningún mensaje.
+            if (state.errorMessage == null) {
+                WaykiErrorText(error)
+            }
 
             Spacer(Modifier.height(AppSpacing.xl))
         }
@@ -325,9 +341,9 @@ private fun ChangeDniDialog(
 
 // ---------- Banner de estado compacto ----------
 @Composable
-private fun LoginStatusBanner(state: LoginViewState) {
-    val isBlocked = state.phase == LoginPhase.BLOCKED
-    val isError = state.phase == LoginPhase.FAILED
+private fun LoginStatusBanner(state: LoginUiState) {
+    val isBlocked = state.status == LoginStatus.BLOCKED
+    val isError = state.status == LoginStatus.ERROR
 
     val container = when {
         isError -> AppColors.error.copy(alpha = 0.12f)
@@ -347,13 +363,13 @@ private fun LoginStatusBanner(state: LoginViewState) {
         when {
             isError -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(
-                    text = state.message
+                    text = state.errorMessage
                         ?: "PIN incorrecto • Te quedan ${state.attemptsLeft} intentos",
                     style = AppTextStyles.waykiLabelMedium,
                     color = AppColors.onBackground,
                     textAlign = TextAlign.Center,
                 )
-                if (state.message == null) {
+                if (state.errorMessage == null) {
                     Text(
                         text = "Revisa tu código antes de continuar.",
                         style = AppTextStyles.waykiMini,
@@ -363,8 +379,8 @@ private fun LoginStatusBanner(state: LoginViewState) {
             }
 
             isBlocked -> {
-                val minutes = state.blockSeconds / 60
-                val seconds = state.blockSeconds % 60
+                val minutes = state.blockTimerSeconds / 60
+                val seconds = state.blockTimerSeconds % 60
                 val timeString = "${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}"
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
@@ -373,7 +389,7 @@ private fun LoginStatusBanner(state: LoginViewState) {
                         color = AppColors.onBackground,
                     )
                     Text(
-                        text = state.message ?: "El teclado se habilitará automáticamente.",
+                        text = state.errorMessage ?: "El teclado se habilitará automáticamente.",
                         style = AppTextStyles.waykiMini,
                         color = AppColors.onSurfaceMuted,
                         textAlign = TextAlign.Center,

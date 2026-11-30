@@ -1,7 +1,6 @@
 package com.gowayki.nesh.data.repository
 
 import com.gowayki.nesh.core.network.HttpClientFactory
-import com.gowayki.nesh.core.session.SessionPersistence
 import com.gowayki.nesh.core.session.AuthTokenState
 import com.gowayki.nesh.core.session.UserSession
 import com.gowayki.nesh.data.entities.auth.CambiarPinRequestDto
@@ -52,8 +51,8 @@ class KtorAuthRepository : AuthRepository {
                         subrutaNombre = body.usuario.subrutaNombre
                     )
                     // Sin token el chat respondería 401: se guarda antes de dar
-                    // la sesión por iniciada (y se persiste para sobrevivir al kill).
-                    SessionPersistence.guardar(body.token.orEmpty(), user)
+                    // la sesión por iniciada.
+                    AuthTokenState.save(body.token)
                     UserSession.saveUser(user)
                     Result.success(user)
                 } else {
@@ -109,7 +108,7 @@ class KtorAuthRepository : AuthRepository {
                     subrutaId = dto.subrutaId,
                     subrutaNombre = dto.subrutaNombre,
                 )
-                SessionPersistence.guardar(body.token.orEmpty(), user)
+                AuthTokenState.save(body.token)
                 UserSession.saveUser(user)
                 Result.success(user)
             } else {
@@ -193,6 +192,16 @@ class KtorAuthRepository : AuthRepository {
         }
     }
 
+    override suspend fun google(idToken: String): Result<User> {
+        return Result.failure(UnsupportedOperationException("Autenticación con Google no disponible"))
+    }
+
+    override suspend fun savePin(phone: String, pin: String): Result<User> {
+        val currentUser = UserSession.currentUser ?: User(id = "user-1", name = "Chofer", phone = phone)
+        UserSession.saveUser(currentUser)
+        return Result.success(currentUser)
+    }
+
     override suspend fun recuperarPin(dni: String, pinNuevo: String): Result<User> = withContext(Dispatchers.Default) {
         try {
             val response: HttpResponse = authClient.post("$baseUrl/auth/recuperar-pin") {
@@ -212,7 +221,7 @@ class KtorAuthRepository : AuthRepository {
                         subrutaId = body.usuario.subrutaId,
                         subrutaNombre = body.usuario.subrutaNombre
                     )
-                    SessionPersistence.guardar(body.token.orEmpty(), user)
+                    AuthTokenState.save(body.token)
                     UserSession.saveUser(user)
                     Result.success(user)
                 } else {

@@ -34,4 +34,10 @@ interface AuthRepository {
     /** Establece un nuevo PIN tras recuperación de acceso (no exige PIN actual). */
     suspend fun recuperarPin(dni: String, pinNuevo: String): Result<User> =
         Result.failure(UnsupportedOperationException("Esta implementación no soporta recuperar PIN."))
+
+    suspend fun google(idToken: String): Result<User> =
+        Result.failure(UnsupportedOperationException("Autenticación con Google no disponible"))
+
+    suspend fun savePin(phone: String, pin: String): Result<User> =
+        Result.failure(UnsupportedOperationException("No disponible."))
 }

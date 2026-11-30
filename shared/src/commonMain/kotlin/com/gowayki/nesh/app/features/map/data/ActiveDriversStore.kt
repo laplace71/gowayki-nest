@@ -56,7 +56,7 @@ object ActiveDriversStore {
         if (uId == myUnidadId) return
         val driverId = "u-$uId"
         val padron = dto.numeroPadron ?: uId.toString()
-        val turno = com.gowayki.nesh.core.session.TurnoSession.turnoDato
+        val turno = com.gowayki.nesh.core.session.TurnoSession.turno
         val routeCode = if (dto.lineaId != null && dto.lineaId == turno?.lineaId && !turno.lineaNombre.isNullOrBlank()) {
             parseRouteCode(turno.lineaNombre, dto.lineaId)
         } else {

@@ -1,10 +1,7 @@
 package com.gowayki.nesh.domain.model
 
-import kotlinx.serialization.Serializable
-
 // Usuario de dominio (lo que usan pantallas y ViewModel).
 // No depende de Retrofit ni del JSON: si el backend cambia, solo se toca el mapper.
-@Serializable
 data class User(
     val id: String,
     val name: String,

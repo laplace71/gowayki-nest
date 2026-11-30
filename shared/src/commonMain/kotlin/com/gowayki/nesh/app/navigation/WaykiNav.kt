@@ -9,7 +9,6 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
@@ -41,8 +40,6 @@ import com.gowayki.nesh.app.features.map.presentation.SubrouteLabels
 import com.gowayki.nesh.app.features.map.presentation.SelectedRouteHolder
 import com.gowayki.nesh.app.features.reports.presentation.screens.ReportsScreen
 import com.gowayki.nesh.app.features.sign_in.presentation.stateflow.AuthViewModel
-import com.gowayki.nesh.app.features.sign_in.presentation.stateflow.LoginPhase
-import com.gowayki.nesh.app.features.sign_in.presentation.stateflow.LoginViewModel
 import com.gowayki.nesh.app.features.sign_in.presentation.screens.LoginScreen
 import com.gowayki.nesh.app.features.sos.presentation.stateflow.SosViewModel
 import com.gowayki.nesh.app.features.sos.presentation.components.SosAudioPopup
@@ -91,23 +88,7 @@ fun WaykiNav(
     // Utilizamos el contenedor de dependencias AppDi para obtener el ViewModel
     val vm: AuthViewModel = viewModel { AppDi.get<AuthViewModel>() }
     val state = vm.state
-    val loginVm: LoginViewModel = viewModel { AppDi.get<LoginViewModel>() }
-    val loginState = loginVm.state
-
-    // Inicializar la sesión ANTES de decidir el startDestination.
-    // AuthTokenState.initialize() lee del almacenamiento persistente y valida el JWT.
-    // Debe llamarse una vez al arrancar; aquí es seguro porque WaykiNav es la raíz.
-    val sesionInicializada = remember { mutableStateOf(false) }
-    if (!sesionInicializada.value) {
-        AuthTokenState.initialize()
-        sesionInicializada.value = true
-    }
-
-    // Sesión persistida: si mataron la app desde multitarea, AuthTokenState ya
-    // restauró el JWT y validó su vencimiento. Arrancamos en Inicio, sin pedir
-    // el PIN otra vez.
-    val sesionRestaurada = AuthTokenState.restoredUser?.takeIf { AuthTokenState.authorizationHeader != null }
-
+    val loginState = vm.loginState
     // Instancia raíz compartida entre módulos: BLE/GPS no se pierden al navegar.
     val sosVm: SosViewModel = viewModel {
         SosViewModel(chatRepository = AppDi.getOrNull<ChatRepository>())
@@ -128,9 +109,7 @@ fun WaykiNav(
         // Resetear el token de inmediato para que un re-login arranque limpio,
         // incluso si el resto del cierre se interrumpe.
         AuthTokenState.clear()
-        loginVm.reset()
-        // Resetear señal de sesión expirada para no disparar logout fantasma en próximo login
-        SesionExpiradaState.consumir()
+        vm.resetLogin()
         // El repositorio guarda metadata y cierra el socket. Se acota con timeout
         // para que un backend lento no bloquee el cierre de sesión.
         scope.launch {
@@ -152,6 +131,27 @@ fun WaykiNav(
         ToastManager.show("Soporte técnico Wayki Nest: contacto@wayki.pe")
     }
 
+    // Si esta cuenta abrió sesión en otro dispositivo, el backend revoca el
+    // token y el siguiente 401 enciende la señal: cerramos y volvemos al inicio.
+    LaunchedEffect(Unit) {
+        // Arranque en frío con token huérfano (app matada desde multitarea):
+        // el token vive solo en memoria, así que al matar la app siempre es null.
+        // NO notificamos "sesión expirada" aquí: eso muestra un toast de error
+        // innecesario y puede crear una carrera que rompe el estado del login.
+        // El startDestination ya es WELCOME, así que simplemente no hacemos nada
+        // y dejamos que el usuario inicie sesión de nuevo.
+        SesionExpiradaState.expirada.collect { expirada ->
+            if (expirada) {
+                // Consumir ANTES de cerrar sesión: si cerrarSesion navega y la
+                // composición cambia, el LaunchedEffect podría cancelarse antes
+                // de consumir, dejando la señal en true y re-disparando el flujo.
+                SesionExpiradaState.consumir()
+                ToastManager.show("Tu sesión venció. Vuelve a iniciar sesión.")
+                cerrarSesion()
+            }
+        }
+    }
+
     /** Elimina la cuenta (borrado lógico) y vuelve al inicio. */
     fun eliminarCuenta() {
         scope.launch {
@@ -164,44 +164,6 @@ fun WaykiNav(
                     "No se pudo eliminar la cuenta: ${resultado.exceptionOrNull()?.message ?: "intenta de nuevo"}"
                 )
             }
-        }
-    }
-
-    // Repone el usuario guardado fuera de la composición: escribir estado de
-    // Compose durante el render dejaba el snapshot en un estado inválido.
-    LaunchedEffect(sesionRestaurada) {
-        if (sesionRestaurada != null && UserSession.currentUser == null) {
-            UserSession.saveUser(sesionRestaurada)
-        }
-    }
-
-    // Si esta cuenta abrió sesión en otro dispositivo, el backend revoca el
-    // token y el siguiente 401 enciende la señal: cerramos y volvemos al inicio.
-    // En arranque en frío NO hacemos nada: la sesión persistida ya fue restaurada
-    // y validada por AuthTokenState.
-    DisposableEffect(Unit) {
-        val job = scope.launch {
-            SesionExpiradaState.expirada.collect { expirada ->
-                if (expirada) {
-                    SesionExpiradaState.consumir()
-                    ToastManager.show("Tu sesión venció. Vuelve a iniciar sesión.")
-                    cerrarSesion()
-                }
-            }
-        }
-        onDispose { job.cancel() }
-    }
-
-    // Observador de transición a SUCCESS: navega a HOME una sola vez.
-    // Usamos una key separada para no reaccionar a cambios intermedios.
-    val hasNavigatedToHome = remember { mutableStateOf(false) }
-    LaunchedEffect(loginState.phase) {
-        if (loginState.phase == LoginPhase.SUCCESS && !hasNavigatedToHome.value) {
-            hasNavigatedToHome.value = true
-            loginVm.consumeSuccess()
-            nav.navigate(Routes.HOME) { popUpTo(Routes.WELCOME) { inclusive = true } }
-        } else if (loginState.phase != LoginPhase.SUCCESS) {
-            hasNavigatedToHome.value = false
         }
     }
 
@@ -238,7 +200,7 @@ fun WaykiNav(
     Box(Modifier.fillMaxSize()) {
         NavHost(
         navController = nav,
-        startDestination = if (sesionRestaurada != null) Routes.HOME else Routes.WELCOME,
+        startDestination = Routes.WELCOME,
         // El floating bar y el contenido de los módulos NO deben animarse al
         // cambiar de módulo: solo las pantallas de autenticación (Welcome/Login)
         // usan la entrada estilo Welcome. El resto aparece al instante para que
@@ -282,25 +244,36 @@ fun WaykiNav(
                 onSupportClick = { abrirSoporte() },
             )
         }
-
+        
         composable(Routes.LOGIN) {
-            LaunchedEffect(Unit) { loginVm.reset() }
+            LaunchedEffect(Unit) { vm.resetLogin() }
             LoginScreen(
                 state = loginState,
-                activeDni = loginState.dni,
-                onNumberClick = { loginVm.onDigit(it) },
-                onDeleteClick = { loginVm.onDelete() },
-                onDniChange = { loginVm.changeDni(it) },
+                activeDni = vm.activeDni,
+                isLoading = state.isLoading,
+                onNumberClick = { vm.onNumberClick(it) },
+                onDeleteClick = { vm.onDeleteClick() },
+                onDniChange = { vm.updateDni(it) },
                 onRegisterClick = {
                     vm.clearAuthError()
                     nav.navigate(Routes.REGISTER)
                 },
                 onForgotPinClick = { nav.navigate(Routes.RECOVER_ACCESS) },
                 onBackClick = { nav.popBackStack() },
-                onSupportClick = { abrirSoporte() }
+                onSupportClick = { abrirSoporte() },
+                error = state.error
             )
+            
+            // Cuando el mock de login es exitoso, el User se llena en el state principal
+            LaunchedEffect(state.user) {
+                if (state.user != null) {
+                    vm.consumeUser()
+                    // Si te logueas con exito, te vas al inicio como raíz (sin volver a bienvenida con atrás).
+                    nav.navigate(Routes.HOME) { popUpTo(Routes.WELCOME) { inclusive = true } }
+                }
+            }
         }
-
+        
         composable(Routes.REGISTER) {
             RegisterScreen(
                 isLoading = state.isLoading,
@@ -327,7 +300,7 @@ fun WaykiNav(
                 }
             }
         }
-
+        
         composable(Routes.RECOVER_ACCESS) {
             com.gowayki.nesh.app.features.sign_in.presentation.screens.RecoverAccessScreen(
                 isLoading = state.isLoading,
@@ -349,12 +322,12 @@ fun WaykiNav(
                 }
             }
         }
-
+        
         composable(Routes.PIN) {
             PinScreen(
                 isLoading = state.isLoading,
                 error = state.error,
-                onConfirm = { vm.recuperarPin(it) },
+                onConfirm = { vm.savePin("", it) },
                 onBack = { nav.popBackStack() },
             )
             LaunchedEffect(state.user) {
@@ -364,7 +337,7 @@ fun WaykiNav(
                 }
             }
         }
-
+        
         composable(Routes.REPORTS) {
             ReportsScreen(
                 onBack = { nav.popBackStack() },
@@ -399,7 +372,7 @@ fun WaykiNav(
                 }
             )
         }
-
+        
         composable(Routes.COMMUNICATION) {
             val chatRepo = remember { AppDi.get<ChatRepository>() }
             val scope = rememberCoroutineScope()
@@ -471,7 +444,7 @@ fun WaykiNav(
                 onLogoutClick = { cerrarSesion() }
             )
         }
-
+        
         composable(Routes.ROUTE_DETAIL) {
             com.gowayki.nesh.app.features.route_detail.presentation.screens.RouteDetailScreen(
                 onBack = { nav.popBackStack() },
@@ -494,7 +467,7 @@ fun WaykiNav(
                 }
             )
         }
-
+        
         composable(
             // El destino se declara con el placeholder: "chat/{conversationId}".
             // Usar Routes.CHAT ("chat") aquí revienta con IllegalArgumentException.
@@ -738,7 +711,7 @@ fun WaykiNav(
                 onBack = { nav.popBackStack() },
             )
         }
-
+        
         composable(Routes.SOS) {
             com.gowayki.nesh.app.features.sos.presentation.screens.SosScreen(
                 onBack = { nav.popBackStack() },
