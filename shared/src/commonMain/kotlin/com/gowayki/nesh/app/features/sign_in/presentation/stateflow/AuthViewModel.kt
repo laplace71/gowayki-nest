@@ -7,7 +7,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.gowayki.nesh.app.features.sign_in.presentation.screens.LoginStatus
 import com.gowayki.nesh.app.features.sign_in.presentation.screens.LoginUiState
-import com.gowayki.nesh.core.session.AuthTokenState
 import com.gowayki.nesh.core.session.LastDniStore
 import com.gowayki.nesh.core.session.UserSession
 import com.gowayki.nesh.domain.model.AuthError
@@ -57,8 +56,6 @@ class AuthViewModel(private val repo: AuthRepository) : ViewModel() {
     fun updateDni(dni: String) {
         val clean = dni.trim()
         if (clean.isBlank()) return
-        loginJob?.cancel()
-        loginJob = null
         activeDni = clean
         UserSession.activeDni = clean
         runCatching { LastDniStore.write(clean) }
@@ -68,16 +65,9 @@ class AuthViewModel(private val repo: AuthRepository) : ViewModel() {
 
     /** Deja el teclado de login limpio (al volver a la pantalla). */
     fun resetLogin() {
-        loginJob?.cancel()
-        loginJob = null
-        blockTimerJob?.cancel()
-        blockTimerJob = null
         loginState = LoginUiState()
-        state = AuthUiState()
     }
 
-    private var loginJob: Job? = null
-    private var watchdogJob: Job? = null
     private var blockTimerJob: Job? = null
 
     // Funciones del Numpad
@@ -109,73 +99,18 @@ class AuthViewModel(private val repo: AuthRepository) : ViewModel() {
     }
 
     private fun verifyPin(pin: String) {
-        // Cancela cualquier intento previo (y su watchdog) que pudiera haber
-        // quedado colgado.
-        loginJob?.cancel()
-        watchdogJob?.cancel()
-
-        // Limpia los puntos del PIN de inmediato para que la pantalla no quede
-        // "congelada" con las 6 bolitas llenas mientras se verifica.
-        loginState = loginState.copy(pin = "", status = LoginStatus.NORMAL, errorMessage = null)
         state = AuthUiState(isLoading = true) // Mostrar loading si hubiera un overlay general
 
-        // El cliente de auth (authClient) NO adjunta el token, así que la
-        // petición de login sale limpia sin tocar AuthTokenState aquí: evitamos
-        // que el socket de chat se rompa y dispare un cierre de sesión durante
-        // el login (el bug que colgaba la app).
-        // Watchdog: aunque la corrutina del login se trabe (red colgada,
-        // cancelación externa, carrera), garantizamos que el overlay de carga
-        // se apague y el usuario pueda reintentar.
-        watchdogJob = viewModelScope.launch {
-            delay(AUTH_TIMEOUT_MS + 3_000)
-            if (state.isLoading) {
-                state = AuthUiState(error = "La conexión tardó demasiado. Verifica tu internet e inténtalo de nuevo.")
-                loginState = loginState.copy(
-                    status = LoginStatus.ERROR,
-                    pin = "",
-                    errorMessage = "La conexión tardó demasiado. Verifica tu internet e inténtalo de nuevo.",
-                )
-            }
-        }
-
-        loginJob = viewModelScope.launch {
-            try {
-                withTimeout(AUTH_TIMEOUT_MS) {
-                    repo.loginWithDni(activeDni, pin)
-                        .onSuccess {
-                            // Limpia el teclado para el próximo ingreso (p. ej. tras cerrar sesión).
-                            loginState = LoginUiState()
-                            state = AuthUiState(user = it)
-                        }
-                        .onFailure { error ->
-                            aplicarFallo(error)
-                        }
+        viewModelScope.launch {
+            repo.loginWithDni(activeDni, pin)
+                .onSuccess {
+                    // Limpia el teclado para el próximo ingreso (p. ej. tras cerrar sesión).
+                    loginState = LoginUiState()
+                    state = AuthUiState(user = it)
                 }
-            } catch (e: TimeoutCancellationException) {
-                // La red se colgó: no dejamos la app bloqueada para siempre.
-                aplicarFallo(AuthError.SinConexion())
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                aplicarFallo(AuthError.SinConexion())
-            } finally {
-                loginJob = null
-                watchdogJob?.cancel()
-                watchdogJob = null
-                // Cierre incondicional del overlay: ninguna corrutina (ni una
-                // cancelación externa) puede dejar isLoading=true. Si además el
-                // error no llegó al PIN, lo mostramos aquí para que el usuario
-                // nunca vea un spinner sin mensaje.
-                if (state.isLoading) {
-                    val mensaje = "No se pudo iniciar sesión. Intenta de nuevo."
-                    state = AuthUiState(error = mensaje)
-                    loginState = loginState.copy(
-                        status = LoginStatus.ERROR,
-                        pin = "",
-                        errorMessage = mensaje,
-                    )
+                .onFailure { error ->
+                    aplicarFallo(error)
                 }
-            }
         }
     }
 
@@ -188,11 +123,6 @@ class AuthViewModel(private val repo: AuthRepository) : ViewModel() {
      */
     private fun aplicarFallo(error: Throwable) {
         val motivo = error as? AuthError ?: AuthError.SinConexion()
-
-        // El backend respondió (401/403/423): cualquier JWT que quedara en
-        // memoria es de una sesión anterior y NO debe reutilizarse. No hay
-        // refresh token en esta app; borrar el access token basta.
-        if (motivo !is AuthError.SinConexion) AuthTokenState.clear()
 
         when (motivo) {
             is AuthError.SinConexion -> {

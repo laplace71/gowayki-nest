@@ -10,15 +10,10 @@ expect object AuthTokenStore {
 }
 
 /**
- * Token de la sesión en memoria (solo RAM).
+ * Token de la sesión en memoria, respaldado por el almacenamiento del sistema.
  *
- * NO se persiste en SharedPreferences/Keychain/NSUserDefaults: si el proceso
- * muere (app matada desde multitarea, o kill del sistema) el JWT se pierde y el
- * siguiente arranque exige un login nuevo. Evita el token huérfano que dejaba
- * la app colgada ("se queda cargando").
- *
- * `UserSession.clear()` lo borra junto con el usuario, para que cerrar sesión
- * deje de dar acceso al chat.
+ * Se lee una sola vez al arrancar. `UserSession.clear()` lo borra junto con el
+ * usuario, para que cerrar sesión deje de dar acceso al chat.
  */
 object AuthTokenState {
 

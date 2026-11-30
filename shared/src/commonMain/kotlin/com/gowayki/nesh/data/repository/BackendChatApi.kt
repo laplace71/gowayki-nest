@@ -1,7 +1,6 @@
 package com.gowayki.nesh.data.repository
 
 import com.gowayki.nesh.core.network.HttpClientFactory
-import com.gowayki.nesh.core.session.SesionExpiradaState
 import com.gowayki.nesh.data.entities.backend.AgregarParticipantesRequestDto
 import com.gowayki.nesh.data.entities.backend.ConversacionResponseDto
 import com.gowayki.nesh.data.entities.backend.CrearConversacionRequestDto
@@ -302,7 +301,6 @@ object BackendChatApi {
         val mensaje = when {
             response.status == HttpStatusCode.Unauthorized -> {
                 // El backend revocó este token (otro login con la misma cuenta).
-                SesionExpiradaState.notificar()
                 detalle ?: "Tu sesión venció. Vuelve a iniciar sesión."
             }
             response.status == HttpStatusCode.Forbidden ->
