@@ -17,8 +17,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
-private const val TIMEOUT_RED_MS = 12_000L
-private const val PLAZO_DURO_MS = 15_000L
+private const val NETWORK_TIMEOUT_MS = 12_000L
+private const val HARD_DEADLINE_MS = 15_000L
 
 /**
  * Fases del login. Una sola variable describe la pantalla: no hay un flag de
@@ -40,13 +40,13 @@ data class LoginViewState(
 )
 
 /**
- * Login por DNI + PIN, reescrito desde cero.
+ * Login por DNI + PIN, reescrito desde cero para ser robusto.
  *
  * Reglas:
  *  - La petición de login usa SIEMPRE el cliente sin Authorization.
  *  - `SUBMITTING` tiene un plazo duro: si la red no responde, se apaga igual.
- *  - Cualquier fallo limpia el token, limpia los dígitos y deja un mensaje visible.
- *  - Al volver a entrar a la pantalla se resetea todo a READY.
+ *  - Cualquier fallo de AUTENTICACIÓN limpia el token; fallos de red NO.
+ *  - Al volver a entrar a la pantalla se resetea todo a READY (menos DNI).
  */
 class LoginViewModel(private val repo: AuthRepository) : ViewModel() {
 
@@ -118,13 +118,18 @@ class LoginViewModel(private val repo: AuthRepository) : ViewModel() {
         // Deadline independiente de la corrutina de red: aunque el cliente
         // Ktor se cuelgue, la UI deja de cargar y muestra un error.
         deadlineJob = viewModelScope.launch {
-            delay(PLAZO_DURO_MS)
+            delay(HARD_DEADLINE_MS)
             if (state.phase == LoginPhase.SUBMITTING) fallar(AuthError.SinConexion())
         }
 
         submitJob = viewModelScope.launch {
             val resultado = runCatching {
-                withTimeoutOrNull(TIMEOUT_RED_MS) { repo.loginWithDni(dni, pin) }
+                withTimeoutOrNull(NETWORK_TIMEOUT_MS) { repo.loginWithDni(dni, pin) }
+            }
+            // Si el deadline ya disparó, no hacemos nada (fallar ya se encargó)
+            if (state.phase != LoginPhase.SUBMITTING) {
+                submitJob = null
+                return@launch
             }
             deadlineJob?.cancel()
             deadlineJob = null
@@ -145,9 +150,16 @@ class LoginViewModel(private val repo: AuthRepository) : ViewModel() {
     }
 
     private fun fallar(error: Throwable) {
-        // Ningún JWT de una sesión anterior puede sobrevivir a un login fallido.
-        AuthTokenState.clear()
         val motivo = error as? AuthError ?: AuthError.SinConexion()
+
+        // SOLO limpiamos el token si es un fallo de AUTENTICACIÓN (PIN incorrecto, cuenta bloqueada, etc.)
+        // Los fallos de RED (SinConexion) NO borran la sesión: el usuario puede tener token válido
+        // y solo estar sin internet. Al recuperar conexión, el token sigue sirviendo.
+        val esFalloAuth = motivo !is AuthError.SinConexion
+        if (esFalloAuth) {
+            AuthTokenState.clear()
+        }
+
         when (motivo) {
             is AuthError.CuentaBloqueada -> iniciarBloqueo(
                 motivo.message ?: "La cuenta está bloqueada temporalmente."
@@ -188,6 +200,8 @@ class LoginViewModel(private val repo: AuthRepository) : ViewModel() {
         blockJob = viewModelScope.launch {
             while (state.blockSeconds > 0) {
                 delay(1_000)
+                // Verificar que no se canceló el job
+                if (blockJob?.isCancelled == true) return@launch
                 state = state.copy(blockSeconds = state.blockSeconds - 1)
             }
             state = state.copy(

@@ -28,7 +28,6 @@ object SessionPersistence {
     /** Guarda token + usuario. Se llama al hacer login/registro. */
     fun guardar(token: String, user: User) {
         val limpio = token.trim()
-        AuthTokenState.setMemoria(limpio)
         runCatching { AuthTokenStore.write(json.encodeToString(SessionSnapshot(limpio, user))) }
     }
 

@@ -28,4 +28,9 @@ actual object AuthTokenStore {
         }
         NSUserDefaults.standardUserDefaults.removeObjectForKey(LEGACY_KEY)
     }
+
+    actual fun initialize() {
+        // En iOS no hay contexto, pero forzamos la lectura para consistencia
+        read()
+    }
 }

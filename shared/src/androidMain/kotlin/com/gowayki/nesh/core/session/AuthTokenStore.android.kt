@@ -41,4 +41,9 @@ actual object AuthTokenStore {
             }.apply()
         }
     }
+
+    actual fun initialize() {
+        // Forza la lectura temprano para poblar el cache si el contexto ya existe
+        read()
+    }
 }

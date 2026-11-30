@@ -7,6 +7,7 @@ import com.gowayki.nesh.core.session.UserSession
 import com.gowayki.nesh.data.entities.auth.CambiarPinRequestDto
 import com.gowayki.nesh.data.entities.auth.LoginRequestDto
 import com.gowayki.nesh.data.entities.auth.LoginResponseDto
+import com.gowayki.nesh.data.entities.auth.RecuperarPinRequestDto
 import com.gowayki.nesh.data.entities.auth.RegisterRequestDto
 import com.gowayki.nesh.data.entities.auth.RegistroSolicitudRequestDto
 import com.gowayki.nesh.domain.model.AuthError
@@ -19,6 +20,7 @@ import io.ktor.client.statement.HttpResponse
 import io.ktor.http.isSuccess
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlin.Result
 
 class KtorAuthRepository : AuthRepository {
 
@@ -191,14 +193,46 @@ class KtorAuthRepository : AuthRepository {
         }
     }
 
-    override suspend fun google(idToken: String): Result<User> {
-        return Result.failure(UnsupportedOperationException("Autenticación con Google no disponible"))
-    }
+    override suspend fun recuperarPin(dni: String, pinNuevo: String): Result<User> = withContext(Dispatchers.Default) {
+        try {
+            val response: HttpResponse = authClient.post("$baseUrl/auth/recuperar-pin") {
+                setBody(RecuperarPinRequestDto(dni = dni.trim(), pinNuevo = pinNuevo.trim()))
+            }
 
-    override suspend fun savePin(phone: String, pin: String): Result<User> {
-        val currentUser = UserSession.currentUser ?: User(id = "user-1", name = "Chofer", phone = phone)
-        UserSession.saveUser(currentUser)
-        return Result.success(currentUser)
+            if (response.status.isSuccess()) {
+                val body = response.body<LoginResponseDto>()
+                if (body.exito && body.usuario != null) {
+                    val user = User(
+                        id = body.usuario.id,
+                        name = body.usuario.nombre,
+                        email = body.usuario.email ?: "",
+                        dni = body.usuario.dni,
+                        phone = body.usuario.telefono,
+                        rol = body.usuario.rol,
+                        subrutaId = body.usuario.subrutaId,
+                        subrutaNombre = body.usuario.subrutaNombre
+                    )
+                    SessionPersistence.guardar(body.token.orEmpty(), user)
+                    UserSession.saveUser(user)
+                    Result.success(user)
+                } else {
+                    Result.failure(
+                        AuthError.Rechazado(body.mensaje ?: "No se pudo recuperar el PIN. Inténtalo otra vez.")
+                    )
+                }
+            } else {
+                val mensaje = try {
+                    response.body<LoginResponseDto>().mensaje
+                } catch (_: Exception) {
+                    null
+                }
+                Result.failure(clasificarErrorDeLogin(response.status.value, mensaje))
+            }
+        } catch (e: AuthError) {
+            Result.failure(e)
+        } catch (e: Exception) {
+            Result.failure(desdeExcepcion(e))
+        }
     }
 
     // ---------- Traducción de errores ----------

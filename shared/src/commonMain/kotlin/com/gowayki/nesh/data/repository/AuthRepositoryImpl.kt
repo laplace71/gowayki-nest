@@ -3,6 +3,7 @@ package com.gowayki.nesh.data.repository
 import com.gowayki.nesh.domain.model.User
 import com.gowayki.nesh.domain.repository.AuthRepository
 import kotlinx.coroutines.delay
+import kotlin.Result
 import kotlin.time.Duration.Companion.seconds
 
 // Simula el backend: espera 1 s y valida que el PIN sea 123456 para pruebas.
@@ -36,12 +37,6 @@ class FakeAuthRepository : AuthRepository {
         return Result.success(User(id = "demo-1", name = name, dni = dni, phone = phone, email = email))
     }
 
-    override suspend fun google(idToken: String): Result<User> {
-        delay(1.seconds)
-        if (idToken.isBlank()) return Result.failure(IllegalArgumentException("No se pudo obtener la cuenta de Google"))
-        return Result.success(User(id = "demo-google", name = "Google", email = "demo@wayki.com"))
-    }
-
     override suspend fun registrarSolicitud(
         name: String,
         dni: String,
@@ -56,9 +51,9 @@ class FakeAuthRepository : AuthRepository {
         return Result.success(Unit)
     }
 
-    override suspend fun savePin(phone: String, pin: String): Result<User> {
+    override suspend fun recuperarPin(dni: String, pinNuevo: String): Result<User> {
         delay(1.seconds)
-        if (pin.length != 6) return Result.failure(IllegalArgumentException("El PIN debe tener 6 digitos"))
-        return Result.success(User(id = "demo-1", name = "Demo", phone = phone))
+        if (pinNuevo.length != 6) return Result.failure(IllegalArgumentException("El PIN debe tener 6 digitos"))
+        return Result.success(User(id = "demo-1", name = "Demo", dni = dni))
     }
 }

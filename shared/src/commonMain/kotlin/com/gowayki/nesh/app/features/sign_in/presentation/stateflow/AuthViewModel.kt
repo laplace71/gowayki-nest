@@ -23,13 +23,14 @@ data class AuthUiState(
     val error: String? = null,
     val user: User? = null,
     val mensaje: String? = null,
+    val recoveryDni: String? = null,
 )
 
 /**
- * Operaciones de registro y recuperación.
+ * Operaciones de registro, recuperación y cambio de PIN.
  *
  * El login (DNI + PIN) vive en [LoginViewModel], con su propia máquina de
- * estados: aquí solo quedan los flujos que no son login.
+ * estados: aquí solo quedan los flujos que NO son login.
  */
 class AuthViewModel(private val repo: AuthRepository) : ViewModel() {
 
@@ -60,14 +61,12 @@ class AuthViewModel(private val repo: AuthRepository) : ViewModel() {
             state = AuthUiState(error = "Ingresa un DNI válido de 8 dígitos.")
             return
         }
-        state = AuthUiState(isLoading = true)
+        state = AuthUiState(isLoading = true, recoveryDni = clean)
         conTimeout("No pudimos enviar el código. Inténtalo otra vez.") {
             delay(1_500)
-            state = AuthUiState(mensaje = "Código enviado al celular registrado.")
+            state = AuthUiState(mensaje = "Código enviado al celular registrado.", recoveryDni = clean)
         }
     }
-
-    fun savePin(phone: String, pin: String) = exec { repo.savePin(phone, pin) }
 
     /** Registro del chofer: queda pendiente de aprobación del jefe de ruta. */
     fun registrarSolicitud(
@@ -100,7 +99,24 @@ class AuthViewModel(private val repo: AuthRepository) : ViewModel() {
         }
     }
 
-    fun google(idToken: String) = exec { repo.google(idToken) }
+    /** Establece un nuevo PIN tras recuperación de acceso (no exige PIN actual). */
+    fun recuperarPin(pinNuevo: String) {
+        val dni = state.recoveryDni
+        if (dni == null) {
+            state = AuthUiState(error = "Sesión de recuperación expirada. Vuelve a intentarlo.")
+            return
+        }
+        state = AuthUiState(isLoading = true, recoveryDni = dni)
+        conTimeout("No se pudo establecer el nuevo PIN. Inténtalo otra vez.") {
+            repo.recuperarPin(dni, pinNuevo)
+                .onSuccess { user ->
+                    state = AuthUiState(user = user, recoveryDni = null)
+                }
+                .onFailure {
+                    state = AuthUiState(error = it.message ?: "No se pudo establecer el PIN", recoveryDni = dni)
+                }
+        }
+    }
 
     fun consumeUser() {
         state = state.copy(user = null)

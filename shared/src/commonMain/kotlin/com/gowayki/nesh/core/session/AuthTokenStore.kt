@@ -8,6 +8,7 @@ import kotlin.concurrent.Volatile
 expect object AuthTokenStore {
     fun read(): String?
     fun write(token: String?)
+    fun initialize()
 }
 
 /**
@@ -15,42 +16,59 @@ expect object AuthTokenStore {
  *
  * Al matar la app desde multitarea el proceso muere, pero [SessionPersistence]
  * guarda el JWT y el usuario: el siguiente arranque restaura la sesión y entra
- * directo a Inicio, sin pedir otro login (que era lo que se quedaba colgado).
- * Solo se borra con logout explícito, con un 401 del backend o si el JWT venció.
+ * directo a Inicio, sin pedir otro login. Solo se borra con logout explícito,
+ * con un 401 del backend o si el JWT venció.
  */
 object AuthTokenState {
 
-    private val inicial = runCatching { SessionPersistence.leerValida() }.getOrNull()
+    @Volatile
+    private var _initialized = false
 
     @Volatile
-    var token: String? = inicial?.token
-        private set
+    private var _token: String? = null
 
-    /** Usuario guardado con el token, listo para restaurar en el arranque. */
-    val restoredUser: User? = inicial?.user
+    @Volatile
+    private var _restoredUser: User? = null
 
     /** Cabecera lista para usar, o null si no hay sesión. */
     val authorizationHeader: String?
-        get() = token?.let { "Bearer $it" }
+        get() = _token?.let { "Bearer $it" }
+
+    /** Usuario restaurado en el arranque (o null si no hay sesión válida). */
+    val restoredUser: User?
+        get() = _restoredUser
+
+    /** Inicializa la sesión leyendo del almacenamiento persistente.
+     *  Debe llamarse UNA vez al arrancar la app (desde MainActivity / AppDelegate). */
+    fun initialize() {
+        if (_initialized) return
+        val snap = runCatching { SessionPersistence.leerValida() }.getOrNull()
+        _token = snap?.token
+        _restoredUser = snap?.user
+        _initialized = true
+    }
 
     /** Actualiza solo la copia en memoria (la persistencia la hace SessionPersistence). */
     internal fun setMemoria(nuevo: String?) {
-        token = nuevo?.trim()?.takeIf { it.isNotBlank() }
+        _token = nuevo?.trim()?.takeIf { it.isNotBlank() }
     }
 
-    fun save(nuevo: String?) {
-        val limpio = nuevo?.trim()?.takeIf { it.isNotBlank() }
-        val user = UserSession.currentUser
+    /** Guarda token + usuario en memoria y persistencia. */
+    fun save(token: String?, user: User?) {
+        val limpio = token?.trim()?.takeIf { it.isNotBlank() }
         if (limpio != null && user != null) {
+            _token = limpio
+            _restoredUser = user
             SessionPersistence.guardar(limpio, user)
         } else {
-            setMemoria(limpio)
-            SessionPersistence.limpiar()
+            clear()
         }
     }
 
+    /** Limpia token, usuario y persistencia (logout, token vencido, cuenta eliminada). */
     fun clear() {
-        setMemoria(null)
+        _token = null
+        _restoredUser = null
         SessionPersistence.limpiar()
     }
 }

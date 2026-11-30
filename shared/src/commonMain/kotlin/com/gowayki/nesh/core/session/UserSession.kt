@@ -19,7 +19,7 @@ object UserSession {
     var currentUser: User? by mutableStateOf(null)
         private set
 
-    var activeDni: String = "71234567"
+    var activeDni: String = ""
 
     val currentUserId: String?
         get() = currentUser?.id
@@ -46,7 +46,7 @@ object UserSession {
     fun saveUser(user: User) {
         currentUser = user
         // Los overrides de identidad se guardan por cuenta: recargamos los de
-        // esta después de fijar currentUserId.
+        // esta cuenta después de fijar currentUserId.
         ProfilePhotoState.reloadForUser()
         DisplayNameState.reloadForUser()
         if (user.dni.isNotBlank()) {
@@ -57,6 +57,7 @@ object UserSession {
 
     fun clear() {
         currentUser = null
+        activeDni = ""
         // Sin usuario no debe quedar ni foto, nombre ni ruta de la cuenta anterior.
         ProfilePhotoState.reloadForUser()
         DisplayNameState.reloadForUser()
