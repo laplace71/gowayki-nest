@@ -7,11 +7,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.gowayki.nesh.app.features.communication.domain.model.Conversation
-import com.gowayki.nesh.app.features.communication.domain.model.GroupMember
-import com.gowayki.nesh.app.features.communication.domain.model.Message
-import com.gowayki.nesh.app.features.communication.domain.model.MessageKind
-import com.gowayki.nesh.app.features.communication.domain.repository.ChatRepository
+import com.gowayki.nesh.domain.model.Conversation
+import com.gowayki.nesh.domain.model.GroupMember
+import com.gowayki.nesh.domain.model.Message
+import com.gowayki.nesh.domain.model.MessageKind
+import com.gowayki.nesh.domain.repository.ChatRepository
 import kotlinx.coroutines.launch
 
 /** Estado de la lista de conversaciones. */
@@ -193,14 +193,10 @@ class NewGroupViewModel(private val repo: ChatRepository) : ViewModel() {
         get() = repo.activeSubrouteLabel()
 
     init {
-        (repo as? com.gowayki.nesh.data.repository.FakeChatRepository)?.availableColleagues()?.let { colleagues = it }
-        val ktorRepo = repo as? com.gowayki.nesh.data.repository.KtorChatRepository
-        if (ktorRepo != null) {
-            colleagues = ktorRepo.availableColleagues()
-            ktorRepo.fetchColleagues()
-            viewModelScope.launch {
-                ktorRepo.colleaguesFlow.collect { colleagues = it }
-            }
+        colleagues = repo.availableColleagues()
+        repo.fetchColleagues()
+        viewModelScope.launch {
+            repo.colleaguesFlow.collect { colleagues = it }
         }
     }
 
