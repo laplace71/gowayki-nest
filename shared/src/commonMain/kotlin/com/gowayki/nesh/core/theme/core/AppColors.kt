@@ -103,5 +103,10 @@ object AppColors {
     val error: Color get() = if (isDark) darkError else lightError
     val onError: Color get() = if (isDark) darkOnError else lightOnError
 
+    /** Fondo del toast: siempre oscuro para que contraste en ambos temas. */
+    val toastBackground: Color get() = if (isDark) darkSoftSage else lightInk
+    /** Texto del toast: siempre claro sobre el fondo oscuro. */
+    val onToast: Color get() = if (isDark) darkInk else lightWhite
+
     val transparent: Color = Color(0x00000000)
 }

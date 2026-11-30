@@ -46,6 +46,7 @@ fun ToastHost(modifier: Modifier = Modifier) {
 
     AnimatedVisibility(
         visible = current != null,
+        modifier = modifier,
         enter = fadeIn(
             animationSpec = tween(AppMotion.revealMs, easing = AppMotion.emphasizedDecelerate)
         ) + slideInVertically(
@@ -66,15 +67,14 @@ fun ToastHost(modifier: Modifier = Modifier) {
                 ToastManager.dismiss(toast.id)
             }
             Surface(
-                modifier = modifier,
                 shape = RoundedCornerShape(28.dp),
-                color = AppColors.ink,
+                color = AppColors.toastBackground,
                 shadowElevation = 12.dp,
                 tonalElevation = 4.dp
             ) {
                 Text(
                     text = toast.text,
-                    color = AppColors.cream,
+                    color = AppColors.onToast,
                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp),
                     style = androidx.compose.material3.MaterialTheme.typography.bodyMedium.copy(
                         fontWeight = FontWeight.SemiBold
