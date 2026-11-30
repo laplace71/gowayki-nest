@@ -73,6 +73,9 @@ shared/       código común (Kotlin + Compose)
 - **Interruptor de beta**: `BetaFlags.selfAssignRoutes = true` permite que el chofer
   elija línea y unidad; pasa a `false` cuando la asignación la gestione la empresa.
 
+
+> Mapa detallado de carpetas y atajos de Android Studio → `docs/MAPA.md`
+
 ## Requisitos
 
 - **JDK 17**.
