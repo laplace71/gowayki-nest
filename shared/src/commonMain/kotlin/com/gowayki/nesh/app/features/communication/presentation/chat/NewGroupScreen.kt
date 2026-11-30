@@ -51,7 +51,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.gowayki.nesh.app.common.ui.shared.BackHandler
 import com.gowayki.nesh.app.common.ui.shared.WaykiAvatar
-import com.gowayki.nesh.app.features.communication.domain.model.GroupMember
+import com.gowayki.nesh.domain.model.GroupMember
 import com.gowayki.nesh.core.theme.AppTextStyles
 import com.gowayki.nesh.core.theme.core.AppColors
 import com.gowayki.nesh.core.theme.core.AppSpacing

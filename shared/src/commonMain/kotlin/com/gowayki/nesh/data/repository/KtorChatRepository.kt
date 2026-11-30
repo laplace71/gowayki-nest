@@ -3,18 +3,17 @@ package com.gowayki.nesh.data.repository
 import androidx.compose.runtime.snapshotFlow
 import com.gowayki.nesh.app.common.util.currentTimeMillis
 import com.gowayki.nesh.app.common.util.parseIsoToMillis
-import com.gowayki.nesh.app.features.communication.domain.model.Conversation
-import com.gowayki.nesh.app.features.communication.domain.model.GroupMember
-import com.gowayki.nesh.app.features.communication.domain.model.Message
-import com.gowayki.nesh.app.features.communication.domain.model.MessageKind
-import com.gowayki.nesh.app.features.communication.domain.model.MessageStatus
-import com.gowayki.nesh.app.features.communication.domain.repository.ChatRepository
+import com.gowayki.nesh.domain.model.Conversation
+import com.gowayki.nesh.domain.model.GroupMember
+import com.gowayki.nesh.domain.model.Message
+import com.gowayki.nesh.domain.model.MessageKind
+import com.gowayki.nesh.domain.model.MessageStatus
+import com.gowayki.nesh.domain.repository.ChatRepository
 import com.gowayki.nesh.app.features.map.presentation.SelectedRouteHolder
 import com.gowayki.nesh.app.features.map.presentation.SubrouteLabels
 import com.gowayki.nesh.core.config.AppConfig
 import com.gowayki.nesh.core.io.AudioFileUtils
 import com.gowayki.nesh.core.network.HttpClientFactory
-import com.gowayki.nesh.core.session.SesionExpiradaState
 import com.gowayki.nesh.core.session.UserSession
 import com.gowayki.nesh.data.entities.backend.ConversacionResponseDto
 import com.gowayki.nesh.data.entities.backend.CrearConversacionRequestDto
@@ -99,7 +98,7 @@ class KtorChatRepository : ChatRepository {
     override fun eliminacionesPendientes(): Flow<List<Conversation>> = _eliminacionesPendientes.asStateFlow()
 
     private val _colleagues = MutableStateFlow<List<GroupMember>>(emptyList())
-    val colleaguesFlow: Flow<List<GroupMember>> = _colleagues.asStateFlow()
+    override val colleaguesFlow: Flow<List<GroupMember>> = _colleagues.asStateFlow()
 
     /**
      * Subruta asignada localmente a los grupos creados a mano (y a los grupos
@@ -146,7 +145,7 @@ class KtorChatRepository : ChatRepository {
         fetchColleagues()
     }
 
-    fun availableColleagues(): List<GroupMember> = _colleagues.value
+    override fun availableColleagues(): List<GroupMember> = _colleagues.value
 
     override fun activeSubrouteLabel(): String? = getActiveConcreteSubroute()?.name?.trim()
 
@@ -164,7 +163,7 @@ class KtorChatRepository : ChatRepository {
 
     private fun claveRutaValida(valor: String?): String? = claveSubrutaValida(valor)
 
-    fun fetchColleagues() {
+    override fun fetchColleagues() {
         val myId = UserSession.currentUserId ?: return
         scope.launch {
             val route = getActiveConcreteSubroute() ?: run {
@@ -1538,7 +1537,7 @@ class KtorChatRepository : ChatRepository {
                 } catch (_: Throwable) {
                     // Si otra cuenta tomó la sesión, el handshake siempre falla:
                     // dejar de reconectar evita un bucle infinito de 401.
-                    if (SesionExpiradaState.expirada.value) break@bucleSocket
+
                 }
                 delay(5000)
             }

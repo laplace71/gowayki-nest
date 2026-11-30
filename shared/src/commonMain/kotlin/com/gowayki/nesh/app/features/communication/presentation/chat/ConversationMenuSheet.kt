@@ -31,7 +31,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.gowayki.nesh.app.features.communication.domain.model.Conversation
+import com.gowayki.nesh.domain.model.Conversation
 import com.gowayki.nesh.core.theme.AppTextStyles
 import com.gowayki.nesh.core.theme.core.AppColors
 import com.gowayki.nesh.core.theme.core.AppSpacing

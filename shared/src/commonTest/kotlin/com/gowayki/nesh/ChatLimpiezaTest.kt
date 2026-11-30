@@ -1,6 +1,6 @@
 package com.gowayki.nesh
 
-import com.gowayki.nesh.app.features.communication.domain.model.Conversation
+import com.gowayki.nesh.domain.model.Conversation
 import com.gowayki.nesh.data.repository.conversacionTrasLimpiar
 import kotlin.test.Test
 import kotlin.test.assertEquals

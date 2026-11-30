@@ -15,7 +15,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
-import com.gowayki.nesh.app.features.reports.domain.model.OsmMarkerType
+import com.gowayki.nesh.domain.model.OsmMarkerType
 import com.gowayki.nesh.app.features.reports.presentation.stateflow.ReportsViewModel
 import com.gowayki.nesh.app.features.reports.presentation.components.OsmMap
 import com.gowayki.nesh.app.features.reports.presentation.components.OsmMarker

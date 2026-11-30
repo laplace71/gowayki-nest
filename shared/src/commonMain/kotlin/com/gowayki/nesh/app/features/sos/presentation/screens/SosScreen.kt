@@ -39,7 +39,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.gowayki.nesh.app.common.ui.shared.WaykiBackButton
-import com.gowayki.nesh.app.features.reports.domain.model.ReportItem
+import com.gowayki.nesh.domain.model.ReportItem
 import com.gowayki.nesh.app.features.reports.presentation.stateflow.ReportsViewModel
 import com.gowayki.nesh.app.features.reports.presentation.components.OsmMarker
 import com.gowayki.nesh.app.common.util.currentTimeMillis
@@ -47,7 +47,7 @@ import com.gowayki.nesh.app.features.sos.domain.model.SosMemory
 import com.gowayki.nesh.app.features.sos.presentation.components.SosBleDevices
 import com.gowayki.nesh.app.features.sos.presentation.components.SosHeatMap
 import com.gowayki.nesh.app.features.sos.presentation.stateflow.SosViewModel
-import com.gowayki.nesh.app.features.communication.domain.repository.ChatRepository
+import com.gowayki.nesh.domain.repository.ChatRepository
 import com.gowayki.nesh.app.di.AppDi
 import com.gowayki.nesh.core.theme.AppTextStyles
 import com.gowayki.nesh.core.theme.core.AppColors

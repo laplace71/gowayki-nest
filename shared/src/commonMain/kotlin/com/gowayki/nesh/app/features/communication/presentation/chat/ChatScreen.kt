@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.ime
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.layout.navigationBars
@@ -68,10 +67,10 @@ import com.gowayki.nesh.app.features.sos.domain.model.createAudioRecorder
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.derivedStateOf
-import com.gowayki.nesh.app.features.communication.domain.model.GroupMember
-import com.gowayki.nesh.app.features.communication.domain.model.Message
-import com.gowayki.nesh.app.features.communication.domain.model.MessageKind
-import com.gowayki.nesh.app.features.communication.domain.model.MessageStatus
+import com.gowayki.nesh.domain.model.GroupMember
+import com.gowayki.nesh.domain.model.Message
+import com.gowayki.nesh.domain.model.MessageKind
+import com.gowayki.nesh.domain.model.MessageStatus
 import com.gowayki.nesh.app.features.communication.presentation.components.PlaybackWaveform
 import com.gowayki.nesh.app.features.communication.presentation.components.VoiceNoteMode
 import com.gowayki.nesh.app.features.communication.presentation.components.VoiceNotePanel

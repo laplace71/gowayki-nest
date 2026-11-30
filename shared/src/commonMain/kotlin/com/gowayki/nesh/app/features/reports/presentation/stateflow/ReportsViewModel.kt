@@ -3,7 +3,7 @@
 // El mapa y sus tiles viven acá: sobreviven a rotación y se testean sin UI.
 //
 // FASE JSON/BACKEND: cambia demoReports() por un ReportsRepository,
-// igual que FakeAuthRepository en WaykiNav.
+// igual que KtorAuthRepository en WaykiNav.
 @file:Suppress("SpellCheckingInspection")
 package com.gowayki.nesh.app.features.reports.presentation.stateflow
 
@@ -14,9 +14,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.gowayki.nesh.app.features.reports.domain.model.LimaPlaza
-import com.gowayki.nesh.app.features.reports.domain.model.OsmLatLng
-import com.gowayki.nesh.app.features.reports.domain.model.ReportItem
+import com.gowayki.nesh.domain.model.LimaPlaza
+import com.gowayki.nesh.domain.model.OsmLatLng
+import com.gowayki.nesh.domain.model.ReportItem
 import com.gowayki.nesh.app.features.reports.presentation.components.OsmMapState
 import com.gowayki.nesh.app.features.sos.domain.model.SosMemory
 import com.gowayki.nesh.core.network.platformHttpClient

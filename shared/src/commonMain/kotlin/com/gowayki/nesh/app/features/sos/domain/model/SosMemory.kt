@@ -5,10 +5,10 @@ package com.gowayki.nesh.app.features.sos.domain.model
 
 import androidx.compose.runtime.mutableStateListOf
 import com.gowayki.nesh.app.common.util.currentTimeMillis
-import com.gowayki.nesh.app.features.reports.domain.model.OsmLatLng
-import com.gowayki.nesh.app.features.reports.domain.model.ReportItem
-import com.gowayki.nesh.app.features.reports.domain.model.ReportStatus
-import com.gowayki.nesh.app.features.reports.domain.model.OsmMarkerType
+import com.gowayki.nesh.domain.model.OsmLatLng
+import com.gowayki.nesh.domain.model.ReportItem
+import com.gowayki.nesh.domain.model.ReportStatus
+import com.gowayki.nesh.domain.model.OsmMarkerType
 
 object SosMemory {
     // Solo puntos reales del botón (sin presets de muestra).

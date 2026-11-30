@@ -60,8 +60,8 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.gowayki.nesh.app.features.reports.domain.model.OsmLatLng
-import com.gowayki.nesh.app.features.reports.domain.model.OsmMarkerType
+import com.gowayki.nesh.domain.model.OsmLatLng
+import com.gowayki.nesh.domain.model.OsmMarkerType
 import com.gowayki.nesh.core.theme.core.AppColors
 import kotlin.math.PI
 import kotlin.math.abs

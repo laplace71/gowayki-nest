@@ -37,7 +37,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TextButton
@@ -82,8 +81,8 @@ import com.gowayki.nesh.app.common.ui.shared.WaykiSkeleton
 import com.gowayki.nesh.app.common.ui.shared.isScrollingUp
 import com.gowayki.nesh.app.common.util.formatTime
 import com.gowayki.nesh.app.di.AppDi
-import com.gowayki.nesh.app.features.communication.domain.model.Conversation
-import com.gowayki.nesh.app.features.communication.domain.repository.ChatRepository
+import com.gowayki.nesh.domain.model.Conversation
+import com.gowayki.nesh.domain.repository.ChatRepository
 import com.gowayki.nesh.app.features.map.presentation.SubrouteLabels
 import com.gowayki.nesh.core.theme.AppTextStyles
 import com.gowayki.nesh.core.theme.core.AppColors

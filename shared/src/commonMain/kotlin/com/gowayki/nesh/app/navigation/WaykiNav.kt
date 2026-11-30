@@ -10,10 +10,8 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -25,11 +23,10 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.gowayki.nesh.app.di.AppDi
-import com.gowayki.nesh.core.session.SesionExpiradaState
 import com.gowayki.nesh.core.session.AuthTokenState
 import com.gowayki.nesh.core.session.UserSession
 import com.gowayki.nesh.app.di.ChatDi
-import com.gowayki.nesh.app.features.communication.domain.repository.ChatRepository
+import com.gowayki.nesh.domain.repository.ChatRepository
 import com.gowayki.nesh.data.repository.KtorChatRepository
 import com.gowayki.nesh.app.features.communication.presentation.chat.ChatScreen
 import com.gowayki.nesh.app.features.communication.presentation.chat.NewGroupViewModel
@@ -86,7 +83,7 @@ fun WaykiNav(
     nav: NavHostController = rememberNavController(),
 ) {
     // Utilizamos el contenedor de dependencias AppDi para obtener el ViewModel
-    val vm: AuthViewModel = viewModel { AppDi.get<AuthViewModel>() }
+    val vm: AuthViewModel = viewModel { AuthViewModel(AppDi.get<AuthRepository>()) }
     val state = vm.state
     val loginState = vm.loginState
     // Instancia raíz compartida entre módulos: BLE/GPS no se pierden al navegar.
@@ -133,25 +130,6 @@ fun WaykiNav(
 
     // Si esta cuenta abrió sesión en otro dispositivo, el backend revoca el
     // token y el siguiente 401 enciende la señal: cerramos y volvemos al inicio.
-    LaunchedEffect(Unit) {
-        // Arranque en frío con token huérfano (app matada desde multitarea):
-        // el token vive solo en memoria, así que al matar la app siempre es null.
-        // NO notificamos "sesión expirada" aquí: eso muestra un toast de error
-        // innecesario y puede crear una carrera que rompe el estado del login.
-        // El startDestination ya es WELCOME, así que simplemente no hacemos nada
-        // y dejamos que el usuario inicie sesión de nuevo.
-        SesionExpiradaState.expirada.collect { expirada ->
-            if (expirada) {
-                // Consumir ANTES de cerrar sesión: si cerrarSesion navega y la
-                // composición cambia, el LaunchedEffect podría cancelarse antes
-                // de consumir, dejando la señal en true y re-disparando el flujo.
-                SesionExpiradaState.consumir()
-                ToastManager.show("Tu sesión venció. Vuelve a iniciar sesión.")
-                cerrarSesion()
-            }
-        }
-    }
-
     /** Elimina la cuenta (borrado lógico) y vuelve al inicio. */
     fun eliminarCuenta() {
         scope.launch {
@@ -250,7 +228,6 @@ fun WaykiNav(
             LoginScreen(
                 state = loginState,
                 activeDni = vm.activeDni,
-                isLoading = state.isLoading,
                 onNumberClick = { vm.onNumberClick(it) },
                 onDeleteClick = { vm.onDeleteClick() },
                 onDniChange = { vm.updateDni(it) },
@@ -260,8 +237,7 @@ fun WaykiNav(
                 },
                 onForgotPinClick = { nav.navigate(Routes.RECOVER_ACCESS) },
                 onBackClick = { nav.popBackStack() },
-                onSupportClick = { abrirSoporte() },
-                error = state.error
+                onSupportClick = { abrirSoporte() }
             )
             
             // Cuando el mock de login es exitoso, el User se llena en el state principal
