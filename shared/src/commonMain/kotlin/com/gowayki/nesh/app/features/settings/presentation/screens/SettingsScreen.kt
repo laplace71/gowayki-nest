@@ -58,7 +58,6 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.launch
-import androidx.compose.runtime.rememberCoroutineScope
 import com.gowayki.nesh.app.common.ui.shared.WaykiAvatar
 import com.gowayki.nesh.app.common.ui.shared.WaykiCascadeItem
 import com.gowayki.nesh.app.common.ui.shared.WaykiBackButton
@@ -77,7 +76,6 @@ import compose.icons.feathericons.HelpCircle
 import compose.icons.feathericons.Lock
 import compose.icons.feathericons.Map
 import compose.icons.feathericons.MapPin
-import compose.icons.feathericons.RefreshCw
 import compose.icons.feathericons.Moon
 import compose.icons.feathericons.Trash2
 import compose.icons.feathericons.Volume2
@@ -106,7 +104,6 @@ fun SettingsScreen(
     sosVm: SosViewModel = viewModel()
 ) {
     val uriHandler = LocalUriHandler.current
-    val scope = rememberCoroutineScope()
     val profilePhotoPath by com.gowayki.nesh.data.repository.ProfilePhotoState.path
     var showEsp32Menu by remember { mutableStateOf(false) }
     var timeAlertsEnabled by remember { mutableStateOf(AppSettings.timeAlertsEnabled.value) }
@@ -286,21 +283,6 @@ fun SettingsScreen(
                 },
                 value = TurnoSession.resumen,
                 onClick = { showRouteDialog = true }
-            )
-
-            Spacer(modifier = Modifier.height(10.dp))
-            SettingActionItem(
-                icon = FeatherIcons.RefreshCw,
-                title = "Actualizar subruta asignada",
-                subtitle = "Vuelve a consultar la subruta que el backend tiene asignada",
-                value = null,
-                onClick = {
-                    scope.launch {
-                        runCatching { TurnoSession.refresh() }
-                            .onSuccess { ToastManager.show("Subruta actualizada") }
-                            .onFailure { ToastManager.show("No se pudo actualizar la subruta") }
-                    }
-                }
             )
 
             if (!esAdmin) {
