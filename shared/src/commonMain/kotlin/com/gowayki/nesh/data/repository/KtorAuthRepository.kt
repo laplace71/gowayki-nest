@@ -12,6 +12,7 @@ import com.gowayki.nesh.data.entities.auth.RegistroSolicitudRequestDto
 import com.gowayki.nesh.domain.model.AuthError
 import com.gowayki.nesh.domain.model.User
 import com.gowayki.nesh.domain.repository.AuthRepository
+import com.gowayki.nesh.app.features.map.presentation.SelectedRouteHolder
 import io.ktor.client.call.body
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
@@ -54,6 +55,9 @@ class KtorAuthRepository : AuthRepository {
                     // la sesión por iniciada.
                     AuthTokenState.save(body.token)
                     UserSession.saveUser(user)
+                    // Nueva sesión: se descarta la ruta persistida para que la
+                    // subruta recién asignada por el backend se aplique al entrar.
+                    SelectedRouteHolder.resetForLogout()
                     Result.success(user)
                 } else {
                     Result.failure(
@@ -110,6 +114,9 @@ class KtorAuthRepository : AuthRepository {
                 )
                 AuthTokenState.save(body.token)
                 UserSession.saveUser(user)
+                // Nueva sesión: se descarta la ruta persistida para que la
+                // subruta recién asignada por el backend se aplique al entrar.
+                SelectedRouteHolder.resetForLogout()
                 Result.success(user)
             } else {
                 Result.failure(
