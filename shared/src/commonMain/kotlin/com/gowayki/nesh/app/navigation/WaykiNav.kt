@@ -24,6 +24,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.gowayki.nesh.app.di.AppDi
 import com.gowayki.nesh.core.session.AuthTokenState
+import com.gowayki.nesh.core.session.SessionRevocationBus
 import com.gowayki.nesh.core.session.UserSession
 import com.gowayki.nesh.app.di.ChatDi
 import com.gowayki.nesh.domain.repository.ChatRepository
@@ -46,7 +47,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import com.gowayki.nesh.app.features.sign_in.presentation.screens.PinScreen
 import com.gowayki.nesh.app.common.ui.shared.ToastManager
 import com.gowayki.nesh.domain.repository.AuthRepository
 import com.gowayki.nesh.app.features.sign_in.presentation.screens.RegisterScreen
@@ -129,7 +129,14 @@ fun WaykiNav(
     }
 
     // Si esta cuenta abrió sesión en otro dispositivo, el backend revoca el
-    // token y el siguiente 401 enciende la señal: cerramos y volvemos al inicio.
+    // token y el 401 del chat enciende la señal: cerramos y volvemos al inicio.
+    LaunchedEffect(Unit) {
+        SessionRevocationBus.events.collect {
+            ToastManager.show("Tu sesión se cerró: iniciaron sesión en otro dispositivo.")
+            cerrarSesion()
+        }
+    }
+
     /** Elimina la cuenta (borrado lógico) y vuelve al inicio. */
     fun eliminarCuenta() {
         scope.launch {
@@ -288,28 +295,13 @@ fun WaykiNav(
                 onBack = { nav.popBackStack() },
                 onSupportClick = { abrirSoporte() }
             )
-            // El envío termina en el mensaje del ViewModel: ahí recién pasamos
-            // a crear el nuevo PIN (paso 3 del flujo de recuperación).
+            // Sin reto verificable por SMS no hay formulario de PIN: el mensaje
+            // deriva al chofer a soporte y volvemos al login.
             LaunchedEffect(state.mensaje) {
                 state.mensaje?.let {
                     ToastManager.show(it)
                     vm.consumeMensaje()
-                    nav.navigate(Routes.PIN)
-                }
-            }
-        }
-        
-        composable(Routes.PIN) {
-            PinScreen(
-                isLoading = state.isLoading,
-                error = state.error,
-                onConfirm = { vm.savePin("", it) },
-                onBack = { nav.popBackStack() },
-            )
-            LaunchedEffect(state.user) {
-                if (state.user != null) {
-                    vm.consumeUser()
-                    nav.navigate(Routes.HOME) { popUpTo(Routes.WELCOME) { inclusive = true } }
+                    nav.popBackStack()
                 }
             }
         }

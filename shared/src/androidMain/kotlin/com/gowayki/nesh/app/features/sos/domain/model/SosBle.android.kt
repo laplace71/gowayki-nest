@@ -260,9 +260,15 @@ private class AndroidBleSosClient(
         stopScan()
         // Cambiar manualmente de placa cierra la anterior ANTES de iniciar la nueva.
         closeCurrentGatt()
-        scope.launch {
-            _state.value = _state.value.copy(deviceName = found[address]?.name, deviceAddress = address, error = null)
-        }
+        // Con la placa vieja cerrada dejamos de estar conectados: si no, el
+        // guardia de connect() descarta la nueva y la UI muestra una conexión
+        // falsa que no entrega pulsaciones SOS.
+        _state.value = _state.value.copy(
+            connected = false,
+            deviceName = found[address]?.name,
+            deviceAddress = address,
+            error = null,
+        )
         connect(address)
     }
 

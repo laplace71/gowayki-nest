@@ -631,7 +631,14 @@ class KtorChatRepository : ChatRepository {
         )
 
         mapped.firstOrNull { it.esProtegido || it.tipoConversacion == "GRUPO_RUTA" }
-            ?.let { com.gowayki.nesh.core.session.ChatPreferencesStore.setDefaultRouteGroupId(it.id) }
+            ?.let { conv ->
+                val scope = com.gowayki.nesh.core.session.chatPreferencesScope(
+                    accountId = com.gowayki.nesh.core.session.UserSession.currentUserId,
+                    subrouteId = activeRoute?.id,
+                )
+                com.gowayki.nesh.core.session.ChatPreferencesStore
+                    .setDefaultRouteGroupId(conv.id, scope)
+            }
 
         // Los grupos de los que saliste ya no los devuelve el servidor (no eres
         // participante), pero deben seguir visibles en tu dispositivo hasta que

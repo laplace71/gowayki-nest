@@ -34,6 +34,8 @@ import java.net.URL
  */
 class WaykiAudioPlaybackService : Service() {
     private var player: MediaPlayer? = null
+    /** Notas que llegaron mientras sonaba otra: se reproducen en orden, sin cortar la primera. */
+    private val pendingAudioFiles = ArrayDeque<File>()
     private var wakeLock: PowerManager.WakeLock? = null
     private var toneGenerator: ToneGenerator? = null
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
@@ -87,13 +89,22 @@ class WaykiAudioPlaybackService : Service() {
 
     private fun startForegroundWithTypes(text: String, isRecording: Boolean) {
         val notif = buildNotification(text)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            val type = if (isRecording) {
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE or ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
-            } else {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && isRecording) {
+            val micType = ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE or
                 ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
+            try {
+                startForeground(NOTIFICATION_ID, notif, micType)
+                return
+            } catch (e: Exception) {
+                // Android 14+ rechaza la promoción a micrófono si el permiso fue
+                // denegado. El startForeground ocurre DENTRO del servicio, fuera
+                // del alcance del runCatching del llamador: hay que caer a un
+                // tipo seguro aquí para que la app no termine.
+                Log.w(TAG, "Promoción a micrófono rechazada: ${e.message}")
             }
-            startForeground(NOTIFICATION_ID, notif, type)
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            startForeground(NOTIFICATION_ID, notif, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
         } else {
             startForeground(NOTIFICATION_ID, notif)
         }
@@ -156,9 +167,22 @@ class WaykiAudioPlaybackService : Service() {
     }
 
     private fun playLocalAudioFile(file: File) {
-        val audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        // player != null también cubre el instante entre prepareAsync() y start():
+        // ahí isPlaying todavía es false pero el audio ya está en camino.
+        if (player != null) {
+            // Llega otra nota durante la reproducción: encolar, NO reemplazar
+            // al MediaPlayer actual. Así no se pierde el resto del primer audio.
+            synchronized(pendingAudioFiles) { pendingAudioFiles.addLast(file) }
+            acquireWakeLock(60_000L)
+            return
+        }
+        requestPlaybackFocus()
+        startLocalAudioFile(file)
+    }
 
-        // Pedir foco de audio para silenciar otras apps
+    /** Pedir foco de audio para silenciar otras apps; se libera al vaciar la cola. */
+    private fun requestPlaybackFocus() {
+        val audioManager = getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 val playbackAttributes = AudioAttributes.Builder()
@@ -174,43 +198,60 @@ class WaykiAudioPlaybackService : Service() {
                 audioManager.requestAudioFocus(null, AudioManager.STREAM_ALARM, AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
             }
         } catch (_: Exception) {}
+    }
 
-        player?.release()
-        player = MediaPlayer().apply {
-            setWakeMode(applicationContext, PowerManager.PARTIAL_WAKE_LOCK)
-            // USAGE_ALARM garantiza que suene por el altavoz como alerta de radio aunque el volumen de música esté bajo
-            setAudioAttributes(
-                AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_ALARM)
-                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-                    .build()
-            )
-            try {
-                setDataSource(file.absolutePath)
-                setOnPreparedListener { it.start() }
-                setOnCompletionListener {
-                    abandonAudioFocus(audioManager)
-                    runCatching { file.delete() }
-                    startForegroundWithTypes("Canal de ruta activo", isRecording = false)
-                    releaseWakeLock()
-                }
-                setOnErrorListener { _, what, extra ->
-                    Log.e(TAG, "MediaPlayer error local: what=$what extra=$extra")
-                    abandonAudioFocus(audioManager)
-                    runCatching { file.delete() }
-                    startForegroundWithTypes("Canal de ruta activo", isRecording = false)
-                    releaseWakeLock()
-                    true
-                }
-                prepareAsync()
-            } catch (e: Exception) {
-                Log.e(TAG, "Error iniciando reproducción de ${file.absolutePath}: ${e.message}")
-                abandonAudioFocus(audioManager)
-                runCatching { file.delete() }
-                startForegroundWithTypes("Canal de ruta activo", isRecording = false)
-                releaseWakeLock()
+    private fun startLocalAudioFile(file: File) {
+        runCatching {
+            player?.apply {
+                runCatching { if (isPlaying) stop() }
+                release()
             }
         }
+        player = null
+
+        val mp = MediaPlayer()
+        player = mp
+        mp.setWakeMode(applicationContext, PowerManager.PARTIAL_WAKE_LOCK)
+        // USAGE_ALARM garantiza que suene por el altavoz como alerta de radio aunque el volumen de música esté bajo
+        mp.setAudioAttributes(
+            AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_ALARM)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                .build()
+        )
+        mp.setOnPreparedListener { it.start() }
+        mp.setOnCompletionListener { finished ->
+            onPlaybackFinished(finished, file)
+        }
+        mp.setOnErrorListener { finished, what, extra ->
+            Log.e(TAG, "MediaPlayer error local: what=$what extra=$extra")
+            onPlaybackFinished(finished, file)
+            true
+        }
+        try {
+            mp.setDataSource(file.absolutePath)
+            mp.prepareAsync()
+        } catch (e: Exception) {
+            Log.e(TAG, "Error iniciando reproducción de ${file.absolutePath}: ${e.message}")
+            onPlaybackFinished(mp, file)
+        }
+    }
+
+    /** Cierra el archivo actual y continúa con la siguiente nota encolada. */
+    private fun onPlaybackFinished(finished: MediaPlayer, file: File) {
+        runCatching { finished.release() }
+        if (player === finished) player = null
+        runCatching { file.delete() }
+
+        val next: File? = synchronized(pendingAudioFiles) { pendingAudioFiles.removeFirstOrNull() }
+        if (next != null) {
+            startLocalAudioFile(next)
+            return
+        }
+        val audioManager = getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+        if (audioManager != null) abandonAudioFocus(audioManager)
+        startForegroundWithTypes("Canal de ruta activo", isRecording = false)
+        releaseWakeLock()
     }
 
     private fun abandonAudioFocus(audioManager: AudioManager) {
@@ -241,6 +282,10 @@ class WaykiAudioPlaybackService : Service() {
 
     override fun onDestroy() {
         serviceScope.cancel()
+        synchronized(pendingAudioFiles) {
+            pendingAudioFiles.forEach { runCatching { it.delete() } }
+            pendingAudioFiles.clear()
+        }
         player?.release()
         player = null
         toneGenerator?.release()

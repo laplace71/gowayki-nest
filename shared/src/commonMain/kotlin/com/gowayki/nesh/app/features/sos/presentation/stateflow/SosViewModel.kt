@@ -26,7 +26,10 @@ import com.gowayki.nesh.app.features.sos.domain.model.createAudioRecorder
 import com.gowayki.nesh.app.features.sos.domain.model.createBleSosClient
 import com.gowayki.nesh.app.features.sos.domain.model.createGpsProvider
 import com.gowayki.nesh.app.common.ui.shared.ToastManager
+import com.gowayki.nesh.app.features.map.presentation.SelectedRouteHolder
 import com.gowayki.nesh.core.session.ChatPreferencesStore
+import com.gowayki.nesh.core.session.UserSession
+import com.gowayki.nesh.core.session.chatPreferencesScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
@@ -404,14 +407,14 @@ class SosViewModel(
                 ui = ui.copy(info = "No se inicializó Comunicación", audioSending = false, audioError = "Reabre la aplicación e inténtalo de nuevo.")
                 return@launch
             }
-            var targetConversationId = getDefaultConversationId()
-            if (targetConversationId == null && _conversations.value.isEmpty()) {
+            // Esperamos la bandeja aunque haya un id guardado: sin membresías
+            // activas no podemos validar que el grupo sea de esta cuenta/subruta.
+            if (_conversations.value.isEmpty()) {
                 withTimeoutOrNull(2500) {
                     _conversations.first { it.isNotEmpty() }
                 }
-                targetConversationId = getDefaultConversationId()
             }
-            val destinationId = targetConversationId
+            val destinationId = getDefaultConversationId()
                 ?: run {
                     ui = ui.copy(info = "No hay grupo de ruta disponible", audioSending = false, audioError = "Inicia tu turno o entra a tu subruta antes de enviar.")
                     return@launch
@@ -424,7 +427,7 @@ class SosViewModel(
                     repo.sendMessage(destinationId, "Nota de voz", MessageKind.AUDIO, durationSeconds, filePath)
                 } ?: Result.failure(IllegalStateException("La conexión agotó el tiempo de espera"))
                 if (result.isSuccess) {
-                    ChatPreferencesStore.setDefaultRouteGroupId(destinationId)
+                    ChatPreferencesStore.setDefaultRouteGroupId(destinationId, currentChatScope())
                     ui = ui.copy(
                         info = "Audio enviado a ${getConversationTitle(destinationId)}",
                         lastRecordedFilePath = null,
@@ -447,19 +450,32 @@ class SosViewModel(
         }
     }
 
-    /** Solo grupos protegidos/de ruta activos son destinos válidos del botón SOS. */
+    /** Preferencia de esta cuenta y subruta, no la del teléfono en general. */
+    private fun currentChatScope(): String = chatPreferencesScope(
+        accountId = UserSession.currentUserId,
+        subrouteId = SelectedRouteHolder.selected.value?.id,
+    )
+
+    /** Solo grupos protegidos/de ruta activos de la sesión actual son destinos válidos. */
     private fun getDefaultConversationId(): String? {
         val active = _conversations.value.filterNot { it.hasLeft }
-        val stored = ChatPreferencesStore.defaultRouteGroupId()
-        if (stored != null) {
-            val matching = active.firstOrNull { it.id == stored }
-            // Si las conversaciones aún no cargan en memoria o el ID guardado sigue activo
-            if (active.isEmpty() || (matching != null && !matching.hasLeft && (matching.esProtegido || matching.tipoConversacion == "GRUPO_RUTA"))) {
-                return stored
-            }
+        // Sin bandeja cargada no hay membresía que valide: nunca subir a un id
+        // guardado por otra cuenta antes de que lleguen las conversaciones.
+        if (active.isEmpty()) return null
+        val validos = active.filter(::isCurrentRouteGroup)
+        val stored = ChatPreferencesStore.defaultRouteGroupId(currentChatScope())
+        if (stored != null && validos.any { it.id == stored }) return stored
+        return validos.firstOrNull()?.id
+    }
+
+    private fun isCurrentRouteGroup(conv: Conversation): Boolean {
+        if (!conv.esProtegido && !conv.tipoConversacion.equals("GRUPO_RUTA", ignoreCase = true)) {
+            return false
         }
-        return active.firstOrNull { it.esProtegido }?.id
-            ?: active.firstOrNull { it.tipoConversacion == "GRUPO_RUTA" }?.id
+        val subrouteId = SelectedRouteHolder.selected.value?.id?.trim().orEmpty()
+        if (subrouteId.isEmpty()) return true // la bandeja ya viene filtrada por subruta
+        val clave = conv.claveRuta?.trim().orEmpty()
+        return clave.isEmpty() || clave.equals(subrouteId, ignoreCase = true)
     }
 
     private fun getConversationTitle(conversationId: String): String =

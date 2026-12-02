@@ -80,10 +80,22 @@ void notifyPhone(const char* text) {
 void refreshAdvertisement() {
   portENTER_CRITICAL(&mux);
   const bool occupied = phoneHandle != NO_PHONE;
+  const bool alerting = announcing;
   portEXIT_CRITICAL(&mux);
   advertising->stop();
-  // Con móvil conectado seguimos difundiendo, pero no aceptamos otro cliente.
-  advertising->setConnectableMode(occupied ? BLE_GAP_CONN_MODE_NON : BLE_GAP_CONN_MODE_UND);
+  // Dos modos distintos, antes mezclados en una sola decisión:
+  //  - ALERTA: difusión para que otros ESP32 la detecten por escaneo. Siempre
+  //    no conectable, tenga o no tenga celular dueño.
+  //  - CONEXIÓN: solo conectable mientras ningún celular es dueño del botón.
+  //    Con un celular conectado no anunciamos un servicio que nadie más puede
+  //    usar: el anuncio se apaga y se reactiva al desconectarse.
+  if (alerting) {
+    advertising->setConnectableMode(BLE_GAP_CONN_MODE_NON);
+  } else if (occupied) {
+    return;
+  } else {
+    advertising->setConnectableMode(BLE_GAP_CONN_MODE_UND);
+  }
   if (!advertising->start()) Serial.println("No se pudo iniciar anuncio BLE");
 }
 void setAlertAdvertisement(bool enabled) {
@@ -91,6 +103,8 @@ void setAlertAdvertisement(bool enabled) {
   if (enabled) advertising->addServiceUUID(NimBLEUUID(ALERT_UUID));
   else advertising->removeServiceUUID(NimBLEUUID(ALERT_UUID));
   announcing = enabled;
+  // El modo de alerta (difusión) y el de conexión (propiedad del botón) se
+  // resuelven por separado dentro de refreshAdvertisement().
   refreshAdvertisement();
 }
 void onClick(uint32_t now) {

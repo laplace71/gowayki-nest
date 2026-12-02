@@ -314,7 +314,7 @@ fun MapScreen(
     // Distancia/tiempo a los compañeros. Se deriva SOLO cuando cambian las
     // posiciones (GPS propio o de la flota) o el trazado, no en cada frame.
     // Así el cálculo (que recorre la polilínea) no compite con el render del mapa.
-    val fleetGaps by remember {
+    val fleetGaps by remember(sameRouteOthers, activePoints) {
         derivedStateOf {
             val loc = userLocation
             val pts = activePoints.value

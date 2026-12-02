@@ -203,12 +203,6 @@ class KtorAuthRepository : AuthRepository {
         return Result.failure(UnsupportedOperationException("Autenticación con Google no disponible"))
     }
 
-    override suspend fun savePin(phone: String, pin: String): Result<User> {
-        val currentUser = UserSession.currentUser ?: User(id = "user-1", name = "Chofer", phone = phone)
-        UserSession.saveUser(currentUser)
-        return Result.success(currentUser)
-    }
-
     override suspend fun recuperarPin(dni: String, pinNuevo: String): Result<User> = withContext(Dispatchers.Default) {
         try {
             val response: HttpResponse = authClient.post("$baseUrl/auth/recuperar-pin") {

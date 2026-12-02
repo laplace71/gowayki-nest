@@ -41,15 +41,17 @@ fun CommunicationVoicePopup(vm: CommunicationVoiceViewModel) {
     } else {
         0L
     }
+    val isError = mode == VoiceNoteMode.ERROR
 
-    // La ventana emergente modal no deja salir con Back.
-    BackHandler(enabled = true) { }
+    // Grabando o enviando no se puede salir; en error SLÍ se permite Back y
+    // tocar fuera para cerrar el aviso y volver a intentar.
+    BackHandler(enabled = !isError) { if (isError) vm.clearError() }
 
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(Color(0xB3000000))
-            .clickable { }
+            .clickable { if (isError) vm.clearError() }
             .padding(horizontal = 20.dp, vertical = 40.dp),
         contentAlignment = Alignment.Center,
     ) {

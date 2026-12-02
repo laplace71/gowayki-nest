@@ -47,15 +47,17 @@ fun SosAudioPopup(vm: SosViewModel) {
     } else {
         0L
     }
+    val isError = mode == VoiceNoteMode.ERROR
 
-    // La ventana emergente modal no deja salir con Back.
-    BackHandler(enabled = true) { }
+    // Grabando o enviando no se puede salir; en error SLÍ se permite Back y
+    // tocar fuera para cerrar el aviso y volver a intentar.
+    BackHandler(enabled = !isError) { if (isError) vm.clearAudioError() }
 
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(Color(0xB3000000))
-            .clickable { }
+            .clickable { if (isError) vm.clearAudioError() }
             .padding(horizontal = 20.dp, vertical = 40.dp),
         contentAlignment = Alignment.Center,
     ) {
@@ -81,7 +83,8 @@ fun SosAudioPopup(vm: SosViewModel) {
             onSeek = { vm.seekAudioTo(it) },
             onSend = { vm.retrySendAudio() },
             onDiscard = { vm.discardRecordedAudio() },
-            onRetry = { vm.retrySendAudio() },
+            // Sin archivo grabado no hay reenvío posible: no ofrecemos Retry.
+            onRetry = if (hasRecording) { { vm.retrySendAudio() } } else null,
             onDismissError = { vm.clearAudioError() },
             modifier = Modifier
                 .fillMaxWidth()

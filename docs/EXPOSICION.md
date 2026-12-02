@@ -163,8 +163,8 @@ a la tarea que realizó, según la Tabla 3 del informe.
 5. Abrir S.O.S.: estado BLE, pulsación triple simulada y alerta con GPS.
 6. Cambiar el tema en Ajustes y mostrar la subruta asignada.
 
-Usuarios de prueba (si el backend sigue activo): admin `12345678` · jefe `87654321` · chofer
-`71234567` · PIN `123456`.
+Las credenciales de prueba se entregan en persona el día de la demo; no se publican en el
+repositorio. Si el backend no responde, usa la APK en modo demostración y escribe a soporte.
 
 ## Preguntas probables del jurado
 

@@ -209,9 +209,10 @@ class AuthViewModel(private val repo: AuthRepository) : ViewModel() {
     }
 
     /**
-     * Recuperación de acceso. El backend aún no expone un endpoint de SMS, así
-     * que el envío se simula; lo importante es que el resultado sea observable
-     * por la UI (mensaje o error) en vez de un `delay` sin consecuencias.
+     * Recuperación de acceso. El backend NO verifica todavía un reto por SMS:
+     * simular el envío y aceptar un PIN nuevo crearía una sesión local falsa
+     * (Home abre, pero el PIN nunca sirve para entrar). Derivamos a soporte,
+     * que es el único camino verificable hoy.
      */
     fun sendRecoveryCode(dni: String) {
         val clean = dni.trim()
@@ -219,15 +220,11 @@ class AuthViewModel(private val repo: AuthRepository) : ViewModel() {
             state = AuthUiState(error = "Ingresa un DNI válido de 8 dígitos.")
             return
         }
-        state = AuthUiState(isLoading = true, recoveryDni = clean)
-        conTimeout("No pudimos enviar el código. Inténtalo otra vez.") {
-            delay(1_500) // Simulación del envío mientras el backend no tenga SMS.
-            state = AuthUiState(mensaje = "Código enviado al celular registrado.", recoveryDni = clean)
-        }
+        state = AuthUiState(
+            mensaje = "La recuperación por SMS aún no está disponible. Escribe a contacto@wayki.pe con tu DNI para recuperar el PIN.",
+            recoveryDni = clean,
+        )
     }
-
-    fun savePin(phone: String, pin: String) =
-        exec { repo.savePin(phone, pin) }
 
     /** Registro del chofer: queda pendiente de aprobación del jefe de ruta. */
     fun registrarSolicitud(

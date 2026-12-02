@@ -96,14 +96,15 @@ private class AndroidAudioRecorder(
     }
 
     override suspend fun startRecording(): Result<Unit> = runCatching {
-        // Elevar a servicio en primer plano para que Android no silencie el micrófono en background
-        WaykiAudioPlaybackService.startRecordingMode(appContext)
-
-        // Verificar permiso; si falta, se pide en runtime (Activity registrada).
+        // Verificar permiso ANTES de promover el servicio: pedir el tipo de
+        // primer plano MICROPHONE sin permiso hace que Android 14+ rechace el
+        // startForeground dentro del servicio y tumbe la app.
         if (!hasRecordPermission() && !requestRecordPermission()) {
-            WaykiAudioPlaybackService.stopRecordingMode(appContext)
             throw SecurityException("Permiso RECORD_AUDIO no concedido")
         }
+
+        // Elevar a servicio en primer plano para que Android no silencie el micrófono en background
+        WaykiAudioPlaybackService.startRecordingMode(appContext)
 
         // Preparar archivo de salida
         val outputFile = createAudioFile()
@@ -151,8 +152,12 @@ private class AndroidAudioRecorder(
             }
         }
 
-        // Reproducir beep de inicio
+        // Reproducir beep de inicio (solo sonido; el permiso ya se verificó).
         playBeepInternal(1)
+    }.onFailure {
+        // Si falla cualquier paso (permiso, archivo, MediaRecorder), el servicio
+        // no debe quedarse en modo micrófono.
+        WaykiAudioPlaybackService.stopRecordingMode(appContext)
     }
 
     override suspend fun stopRecording(): Result<String> = runCatching {
@@ -209,8 +214,8 @@ private class AndroidAudioRecorder(
         _recordingDuration.value = 0
     }
 
+    /** Beep de confirmación: SOLO reproduce sonido, nunca toca el servicio de micrófono. */
     override suspend fun playSingleBeep(): Result<Unit> = runCatching {
-        WaykiAudioPlaybackService.startRecordingMode(appContext)
         playBeepInternal(1)
     }
 

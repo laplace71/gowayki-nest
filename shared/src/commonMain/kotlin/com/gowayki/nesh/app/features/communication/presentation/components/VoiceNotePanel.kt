@@ -31,6 +31,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedIconButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -91,7 +92,8 @@ fun VoiceNotePanel(
     onSeek: (Long) -> Unit = {},
     onSend: () -> Unit = {},
     onDiscard: () -> Unit = {},
-    onRetry: () -> Unit = {},
+    /** null = el llamador no tiene una acción real de reintento: no mostrar el botón. */
+    onRetry: (() -> Unit)? = null,
     onDismissError: () -> Unit = {},
     compact: Boolean = false,
     modifier: Modifier = Modifier,
@@ -334,10 +336,27 @@ fun VoiceNotePanel(
                         color = AppColors.error,
                         modifier = Modifier.weight(1f),
                     )
+                    // El error SIEMPRE se puede cerrar: nunca bloqueamos Back ni
+                    // los taps de fuera. Reintentar solo aparece cuando el
+                    // llamador tiene una acción que de verdad puede ejecutar
+                    // (por ejemplo, reenviar un archivo ya grabado).
+                    if (onRetry != null) {
+                        OutlinedButton(
+                            onClick = onRetry,
+                            modifier = Modifier.height(48.dp),
+                            shape = RoundedCornerShape(16.dp),
+                        ) {
+                            Text(
+                                text = "Reintentar",
+                                style = AppTextStyles.waykiMini.copy(fontWeight = FontWeight.Bold),
+                                maxLines = 1,
+                            )
+                        }
+                    }
                     PrimaryAction(
-                        text = "Reintentar",
+                        text = "Entendido",
                         icon = null,
-                        onClick = onRetry,
+                        onClick = onDismissError,
                     )
                 }
             }
