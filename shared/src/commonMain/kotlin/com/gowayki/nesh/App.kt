@@ -16,7 +16,7 @@ import com.gowayki.nesh.app.features.map.presentation.SelectedRouteHolder
 import com.gowayki.nesh.app.router.AppRootHost
 import com.gowayki.nesh.core.theme.NeshTheme
 import com.gowayki.nesh.core.theme.ThemeManager
-import com.gowayki.nesh.core.theme.src.core.AppColors
+import com.gowayki.nesh.core.theme.core.AppColors
 
 @Composable
 @Preview

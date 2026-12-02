@@ -58,6 +58,9 @@ object BackendTurnosApi {
 
     /** Todos los turnos en curso (para saber qué unidades están ocupadas). */
     suspend fun turnosActivos(): List<BackendTurnoDto> = withContext(Dispatchers.Default) {
+        // Sin token la petición da 401 y bloquea el pool de Ktor. Retornar vacío
+        // es equivalente a "aún no hay datos", el polling reintentará cuando haya sesión.
+        if (com.gowayki.nesh.core.session.AuthTokenState.authorizationHeader == null) return@withContext emptyList()
         try {
             val response = client.get("$baseUrl/turnos/activos")
             if (response.status.isSuccess()) response.body<List<BackendTurnoDto>>() else emptyList()

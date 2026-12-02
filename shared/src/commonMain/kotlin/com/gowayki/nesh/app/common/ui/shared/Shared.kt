@@ -9,6 +9,8 @@ package com.gowayki.nesh.app.common.ui.shared
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
@@ -20,7 +22,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.material3.ripple
-import androidx.compose.animation.core.LinearEasing
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -94,10 +95,11 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.font.FontWeight
 import com.gowayki.nesh.app.common.modules.auth.AuthCopy
 import com.gowayki.nesh.app.common.platform.loadImageBitmap
-import com.gowayki.nesh.core.theme.src.AppTextStyles
-import com.gowayki.nesh.core.theme.src.core.AppColors
-import com.gowayki.nesh.core.theme.src.core.AppRadius
-import com.gowayki.nesh.core.theme.src.core.AppSpacing
+import com.gowayki.nesh.core.theme.AppTextStyles
+import com.gowayki.nesh.core.theme.core.AppColors
+import com.gowayki.nesh.core.theme.core.AppMotion
+import com.gowayki.nesh.core.theme.core.AppRadius
+import com.gowayki.nesh.core.theme.core.AppSpacing
 import gowaykinesh.shared.generated.resources.Res
 import gowaykinesh.shared.generated.resources.hormiga
 import kotlin.math.roundToInt
@@ -117,15 +119,6 @@ fun FloatingBlob(
     travelX: Dp = 16.dp,
     travelY: Dp = 22.dp,
 ) {
-    if (!WaykiPerf.heavyAnimationsEnabled) {
-        // Gama baja: círculo quieto (sin transición infinita por frame).
-        Box(
-            Modifier.size(sizeX, sizeY)
-                .offset(x = baseX, y = baseY)
-                .background(color, CircleShape),
-        )
-        return
-    }
     val density = androidx.compose.ui.platform.LocalDensity.current
     val travelXPx = with(density) { travelX.toPx() }
     val travelYPx = with(density) { travelY.toPx() }
@@ -167,6 +160,7 @@ fun FloatingBlob(
 fun WaykiBackground(
     withRoads: Boolean = false,
     roadsAnimated: Boolean = true,
+    animateContent: Boolean = false,
     content: @Composable BoxScope.() -> Unit,
 ) {
     Box(
@@ -192,7 +186,13 @@ fun WaykiBackground(
             // Forzar modo estático: las rutas/hormigas animadas consumen mucho en pantallas de auth.
             WaykiRoads(animated = false)
         }
-        content()
+        if (animateContent) {
+            // El contenido llega con fade + slide + escala suave (M3).
+            val scope = this
+            WaykiReveal { scope.content() }
+        } else {
+            content()
+        }
     }
 }
 
@@ -833,14 +833,6 @@ fun WaykiSkeleton(
     color: androidx.compose.ui.graphics.Color = AppColors.surfaceVariant.copy(alpha = 0.6f),
     shape: androidx.compose.ui.graphics.Shape = RoundedCornerShape(12.dp),
 ) {
-    if (!WaykiPerf.heavyAnimationsEnabled) {
-        Box(
-            modifier = modifier
-                .clip(shape)
-                .background(color.copy(alpha = 0.35f))
-        )
-        return
-    }
     // Shimmer: una banda de luz recorre el bloque de izquierda a derecha,
     // como en WhatsApp/Skeleton Screens. Se ve "vivo" en vez de parpadear.
     val progress = rememberInfiniteTransition(label = "skeleton").animateFloat(
@@ -885,8 +877,12 @@ fun WaykiSkeleton(
 fun WaykiLoadingOverlay(visible: Boolean) {
     AnimatedVisibility(
         visible = visible,
-        enter = androidx.compose.animation.fadeIn(animationSpec = tween(180)),
-        exit = androidx.compose.animation.fadeOut(animationSpec = tween(180))
+        enter = fadeIn(
+            animationSpec = tween(AppMotion.mediumMs, easing = AppMotion.emphasizedDecelerate)
+        ),
+        exit = fadeOut(
+            animationSpec = tween(AppMotion.exitMs, easing = AppMotion.emphasizedAccelerate)
+        ),
     ) {
         Box(
             Modifier
@@ -894,7 +890,7 @@ fun WaykiLoadingOverlay(visible: Boolean) {
                 .background(AppColors.ink.copy(alpha = 0.28f)),
             contentAlignment = Alignment.Center,
         ) {
-            WaykiBrandLoader()
+            WaykiCircularWavyLoader()
         }
     }
 }
@@ -923,7 +919,7 @@ fun WaykiErrorText(
 // Para cambiar la forma: `moveTo/cubicTo` de cada road*.
 @Composable
 fun WaykiRoads(animated: Boolean = true) {
-    if (!animated || !WaykiPerf.heavyAnimationsEnabled) {
+    if (!animated) {
         // Versión estática: solo las rutas sin animación
         val density = LocalDensity.current.density
         val roadA = remember { Path().apply { moveTo(54.14f, 625.11f); cubicTo(-12.01f, 305.0f, 524.43f, 417.46f, 468.54f, 38.23f) } }

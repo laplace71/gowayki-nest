@@ -4,12 +4,12 @@
 package com.gowayki.nesh.data.repository
 
 import com.gowayki.nesh.app.common.util.currentTimeMillis
-import com.gowayki.nesh.app.features.communication.domain.model.Conversation
-import com.gowayki.nesh.app.features.communication.domain.model.GroupMember
-import com.gowayki.nesh.app.features.communication.domain.model.Message
-import com.gowayki.nesh.app.features.communication.domain.model.MessageKind
-import com.gowayki.nesh.app.features.communication.domain.model.MessageStatus
-import com.gowayki.nesh.app.features.communication.domain.repository.ChatRepository
+import com.gowayki.nesh.domain.model.Conversation
+import com.gowayki.nesh.domain.model.GroupMember
+import com.gowayki.nesh.domain.model.Message
+import com.gowayki.nesh.domain.model.MessageKind
+import com.gowayki.nesh.domain.model.MessageStatus
+import com.gowayki.nesh.domain.repository.ChatRepository
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
@@ -71,6 +71,9 @@ class FakeChatRepository(
         _messages
             .map { all -> all[conversationId].orEmpty().filterNot { it.id in mensajesBorrados } }
             .distinctUntilChanged()
+
+    override fun messagesLoaded(conversationId: String): Flow<Boolean> =
+        kotlinx.coroutines.flow.flowOf(true)
 
     override suspend fun sendMessage(
         conversationId: String,
@@ -400,7 +403,7 @@ class FakeChatRepository(
     }
 
     /** Conductores disponibles para crear grupos. */
-    fun availableColleagues(): List<GroupMember> = colleagues
+    override fun availableColleagues(): List<GroupMember> = colleagues
 
     // ── Datos iniciales ──────────────────────────────────────────────────
 

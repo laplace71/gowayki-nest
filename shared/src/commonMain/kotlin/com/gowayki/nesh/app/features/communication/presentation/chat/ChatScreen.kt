@@ -3,9 +3,6 @@
 @file:Suppress("SpellCheckingInspection")
 package com.gowayki.nesh.app.features.communication.presentation.chat
 
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.LinearOutSlowInEasing
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -18,6 +15,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.ime
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -32,6 +32,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.animation.core.EaseOutCubic
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
@@ -41,38 +44,40 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.gowayki.nesh.app.common.ui.shared.WaykiBackButton
+import com.gowayki.nesh.app.common.ui.shared.WaykiCircularWavyLoader
 import com.gowayki.nesh.app.common.ui.shared.BackHandler
 import com.gowayki.nesh.app.common.ui.shared.WaykiAvatar
 import com.gowayki.nesh.app.common.ui.shared.ToastManager
 import com.gowayki.nesh.app.common.util.formatTime
 import com.gowayki.nesh.app.features.sos.domain.model.createAudioRecorder
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.derivedStateOf
-import com.gowayki.nesh.app.features.communication.domain.model.GroupMember
-import com.gowayki.nesh.app.features.communication.domain.model.Message
-import com.gowayki.nesh.app.features.communication.domain.model.MessageKind
-import com.gowayki.nesh.app.features.communication.domain.model.MessageStatus
+import com.gowayki.nesh.domain.model.GroupMember
+import com.gowayki.nesh.domain.model.Message
+import com.gowayki.nesh.domain.model.MessageKind
+import com.gowayki.nesh.domain.model.MessageStatus
 import com.gowayki.nesh.app.features.communication.presentation.components.PlaybackWaveform
 import com.gowayki.nesh.app.features.communication.presentation.components.VoiceNoteMode
 import com.gowayki.nesh.app.features.communication.presentation.components.VoiceNotePanel
 import com.gowayki.nesh.app.features.communication.presentation.components.formatVoiceTime
-import com.gowayki.nesh.core.theme.src.AppTextStyles
-import com.gowayki.nesh.core.theme.src.core.AppColors
-import com.gowayki.nesh.core.theme.src.core.AppSpacing
+import com.gowayki.nesh.core.theme.AppTextStyles
+import com.gowayki.nesh.core.theme.core.AppColors
+import com.gowayki.nesh.core.theme.core.AppSpacing
 import compose.icons.FeatherIcons
 import compose.icons.feathericons.Check
 import compose.icons.feathericons.CheckSquare
@@ -86,9 +91,76 @@ import compose.icons.feathericons.Pause
 import compose.icons.feathericons.Play
 import compose.icons.feathericons.Send
 import compose.icons.feathericons.Trash2
-import compose.icons.feathericons.ArrowUp
 import compose.icons.feathericons.EyeOff
 import compose.icons.feathericons.XCircle
+/**
+ * Estado compartido de la animación de entrada de las burbujas.
+ *
+ * Vive fuera de los items de la `LazyColumn` a propósito: al hacer scroll (o
+ * al abrir el teclado) la lista destruye y recrea los items. Si la animación
+ * se guardara dentro del item, volvería a empezar desde `alpha = 0` y la
+ * burbuja se quedaría a media opacidad (el bug que se veía con el teclado).
+ * Aquí se recuerda por id qué burbujas ya entraron: cada una se anima una vez.
+ */
+class BubbleEntranceState {
+    /** Ids que ya se mostraron (animados o del historial): no se re-animan. */
+    val shown = mutableSetOf<String>()
+
+    /** true cuando ya se decidió qué burbujas del historial animan al abrir. */
+    var initialMarked = false
+
+    /** Ids del historial que se animan al abrir, de la más vieja a la más nueva. */
+    var initialAnimOrder: List<String> = emptyList()
+}
+
+/**
+ * Envuelve una burbuja con una entrada suave: sube unos dp, escala de 0.96 a 1
+ * y aparece con fade, con curva [EaseOutCubic]. Si la burbuja ya se mostró
+ * antes (scroll, teclado, recomposición) se pinta directo, sin animar.
+ */
+@Composable
+private fun MessageEntrance(
+    messageId: String,
+    state: BubbleEntranceState,
+    staggerIndex: Int,
+    content: @Composable () -> Unit,
+) {
+    if (messageId in state.shown) {
+        content()
+        return
+    }
+
+    var visible by remember { mutableStateOf(false) }
+    LaunchedEffect(messageId) {
+        // Se marca antes de animar: si el item sale y vuelve, ya no se repite.
+        state.shown.add(messageId)
+        visible = true
+    }
+
+    val appear by animateFloatAsState(
+        targetValue = if (visible) 1f else 0f,
+        animationSpec = tween(
+            durationMillis = 320,
+            delayMillis = staggerIndex.coerceIn(0, 6) * 45,
+            easing = EaseOutCubic,
+        ),
+        label = "bubbleEntrance",
+    )
+
+    val rise = with(LocalDensity.current) { 14.dp.toPx() }
+    Box(
+        modifier = Modifier.graphicsLayer {
+            alpha = appear
+            translationY = rise * (1f - appear)
+            val scale = 0.96f + 0.04f * appear
+            scaleX = scale
+            scaleY = scale
+        }
+    ) {
+        content()
+    }
+}
+
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun ChatScreen(
@@ -98,6 +170,8 @@ fun ChatScreen(
     members: List<GroupMember> = emptyList(),
     colleagues: List<GroupMember> = emptyList(),
     messages: List<Message>,
+    /** true mientras se cargan los mensajes: muestra loader en vez de la lista. */
+    loading: Boolean = false,
     /** Proveedor del borrador: se lee dentro del composer para no recompensar el chat. */
     draftProvider: () -> String,
     sendingProvider: () -> Boolean = { false },
@@ -125,6 +199,7 @@ fun ChatScreen(
     createdBy: String? = null,
     hasLeft: Boolean = false,
     eliminacionPendiente: Boolean = false,
+    esProtegido: Boolean = false,
     subrouteLabel: String? = null,
 ) {
     var showInfo by remember { mutableStateOf(false) }
@@ -141,6 +216,20 @@ fun ChatScreen(
     val audioPlayer = remember { runCatching { createAudioRecorder() }.getOrNull() }
     var playingPath by remember { mutableStateOf<String?>(null) }
     var playerIsPlaying by remember { mutableStateOf(false) }
+
+    // Entrada animada de las burbujas. Al abrir el chat se animan solo las
+    // últimas (las visibles) para que la entrada se sienta viva; el historial
+    // viejo se marca como "ya mostrado" y entra directo (sin cascadas
+    // interminables al hacer scroll). Los mensajes que llegan después también
+    // se animan una sola vez.
+    val bubbleEntrance = remember { BubbleEntranceState() }
+    if (!loading && !bubbleEntrance.initialMarked && messages.isNotEmpty()) {
+        val animables = messages.takeLast(6)
+        bubbleEntrance.initialAnimOrder = animables.map { it.id }
+        val animablesIds = bubbleEntrance.initialAnimOrder.toSet()
+        messages.forEach { if (it.id !in animablesIds) bubbleEntrance.shown.add(it.id) }
+        bubbleEntrance.initialMarked = true
+    }
 
     // Aviso de mensajes nuevos mientras el usuario está scrolleando arriba.
     var ultimoVistoId by remember { mutableStateOf<String?>(null) }
@@ -211,6 +300,16 @@ fun ChatScreen(
     // la primera carga). Antes cualquier mensaje nuevo arrastraba la lista
     // y se perdía el punto de lectura del historial.
     var firstScrollDone by remember { mutableStateOf(false) }
+
+    // Al abrir el teclado el área de mensajes se reduce, pero la LazyColumn
+    // conserva su offset: el último mensaje queda fuera de la vista y parece
+    // que "el teclado tapa el chat". No basta escuchar la aparición del IME
+    // (ocurre ANTES de que la lista se encoja y el scroll se calcula con el
+    // alto viejo). Escuchamos el alto real de la lista, que cambia después del
+    // layout, y entonces volvemos al final.
+    var lastListHeight by remember { mutableStateOf(0) }
+    val scrollScope = rememberCoroutineScope()
+
     LaunchedEffect(messages.lastOrNull()?.id, messages.size) {
         if (messages.isEmpty()) return@LaunchedEffect
         val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
@@ -249,6 +348,11 @@ fun ChatScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(AppColors.cream)
+            // Con adjustResize + edge-to-edge: si el sistema redimensiona la
+            // ventana, el inset del IME llega en 0 y este padding no suma; si
+            // no la redimensiona (Android 15+), el inset trae la altura real
+            // del teclado y aquí se reacomoda todo el chat.
+            .imePadding()
     ) {
         // ── Cabecera ──────────────────────────────────────────────────────
         Row(
@@ -333,30 +437,77 @@ fun ChatScreen(
             }
         }
 
+        // Contenido (mensajes + composer): ocupa el espacio restante y el
+        // composer queda pegado al teclado gracias al imePadding de la raíz.
+        Column(
+            modifier = Modifier.weight(1f)
+        ) {
         // ── Mensajes ──────────────────────────────────────────────────────
+        if (loading) {
+            // Pantalla de carga: evita que se vean los mensajes completos un
+            // instante y luego se re-animen (parpadeo al abrir el chat).
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+                contentAlignment = Alignment.Center
+            ) {
+                WaykiCircularWavyLoader()
+            }
+        } else {
         LazyColumn(
             state = listState,
-            modifier = Modifier.weight(1f),
+            modifier = Modifier
+                .weight(1f)
+                .onSizeChanged { size ->
+                    val previous = lastListHeight
+                    lastListHeight = size.height
+                    // Se encoje (teclado abierto): volver al último mensaje.
+                    // El scroll se pide un frame después para que la lista ya
+                    // esté medida con el alto nuevo (si no, se calcula con el
+                    // alto viejo y el último mensaje queda fuera).
+                    if (previous > 0 && size.height < previous && messages.isNotEmpty()) {
+                        scrollScope.launch {
+                            withFrameNanos { }
+                            listState.scrollToItem(messages.lastIndex)
+                        }
+                    }
+                },
             contentPadding = PaddingValues(horizontal = AppSpacing.pageHorizontal, vertical = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+            // Con pocos mensajes, la conversación se pega al fondo (como
+            // WhatsApp): sin esto quedaba un hueco enorme entre el último
+            // mensaje y el campo de escritura.
+            verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.Bottom)
         ) {
             itemsIndexed(messages, key = { _, message -> message.id }) { index, message ->
                 // Agrupa mensajes seguidos del mismo emisor (solo en grupos).
                 val previous = messages.getOrNull(index - 1)
                 val showSender = isGroup && previous?.senderId != message.senderId
 
-                MessageBubble(
-                    message = message,
-                    showSender = showSender,
-                    showAvatar = !message.isMine && showSender,
-                    onLongPress = { longPressedMessage = message },
-                    audioPlayer = audioPlayer,
-                    playingPath = playingPath,
-                    onPlayingPathChange = { playingPath = it },
-                    playerIsPlaying = playerIsPlaying,
-                )
+                // Entrada animada una sola vez por burbuja (ver MessageEntrance):
+                // al hacer scroll o abrir el teclado no se repite, así ninguna
+                // queda a media opacidad.
+                val ordenInicial = bubbleEntrance.initialAnimOrder
+                val stagger = ordenInicial.indexOf(message.id).let { if (it >= 0) it else 0 }
+                MessageEntrance(
+                    messageId = message.id,
+                    state = bubbleEntrance,
+                    staggerIndex = stagger,
+                ) {
+                    MessageBubble(
+                        message = message,
+                        showSender = showSender,
+                        showAvatar = !message.isMine && showSender,
+                        onLongPress = { longPressedMessage = message },
+                        audioPlayer = audioPlayer,
+                        playingPath = playingPath,
+                        onPlayingPathChange = { playingPath = it },
+                        playerIsPlaying = playerIsPlaying,
+                    )
+                }
             }
         }
+        } // cierra else (loading == false)
 
         // ── Campo de escritura (o barra de voz como WhatsApp) ────────────
         if (hasLeft) {
@@ -365,7 +516,6 @@ fun ChatScreen(
                     .fillMaxWidth()
                     .background(AppColors.cream)
                     .navigationBarsPadding()
-                    .imePadding()
                     .padding(horizontal = 16.dp, vertical = 14.dp),
                 contentAlignment = Alignment.Center
             ) {
@@ -390,8 +540,7 @@ fun ChatScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .background(AppColors.cream)
-                        .navigationBarsPadding()
-                        .imePadding(),
+                        .navigationBarsPadding(),
                 )
             } else {
                 ChatComposerBar(
@@ -404,6 +553,7 @@ fun ChatScreen(
                 )
             }
         }
+        } // cierra Column de contenido (imePadding)
     }
 
     // ── Menú de la conversación ──────────────────────────────────────────
@@ -447,7 +597,7 @@ fun ChatScreen(
                     label = "Limpiar chat (solo para ti)",
                     onClick = { showMenu = false; confirmClearChat = true }
                 )
-                if (isGroup && !hasLeft) {
+                if (isGroup && !hasLeft && !esProtegido) {
                     ChatMenuRow(
                         icon = compose.icons.FeatherIcons.LogOut,
                         label = "Salir del grupo",
@@ -1121,7 +1271,6 @@ private fun ChatComposerBar(
             .fillMaxWidth()
             .background(AppColors.cream)
             .navigationBarsPadding()
-            .imePadding()
             .padding(horizontal = 12.dp)
             .padding(vertical = 8.dp),
         verticalAlignment = Alignment.Bottom

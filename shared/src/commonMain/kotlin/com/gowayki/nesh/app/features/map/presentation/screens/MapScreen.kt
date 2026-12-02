@@ -29,12 +29,11 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.Icon
-import androidx.compose.material3.ModalDrawerSheet
-import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
@@ -67,26 +66,27 @@ import kotlinx.coroutines.flow.first
 import com.gowayki.nesh.app.common.ui.shared.BackHandler
 import com.gowayki.nesh.app.common.ui.shared.WaykiBackButton
 import com.gowayki.nesh.app.common.ui.shared.WaykiBottomNav
+import com.gowayki.nesh.app.common.ui.shared.WaykiCascadeItem
 import com.gowayki.nesh.app.features.map.data.RouteGeometryStore
 import com.gowayki.nesh.app.features.map.data.RouteStopsStore
 import com.gowayki.nesh.app.features.map.data.SitRouteStop
 import com.gowayki.nesh.app.features.map.data.createDeviceLocationSource
 import com.gowayki.nesh.app.features.map.domain.NavInstruction
 import com.gowayki.nesh.app.features.map.domain.NavManeuver
+import com.gowayki.nesh.app.features.map.domain.FleetGapCalculator
 import com.gowayki.nesh.app.features.map.domain.NavigationPath
 import com.gowayki.nesh.app.features.map.domain.model.UserLocation
 import com.gowayki.nesh.app.features.map.presentation.RouteDirection
 import com.gowayki.nesh.app.features.map.presentation.SelectedRouteHolder
 import com.gowayki.nesh.app.features.map.presentation.components.RouteMap
-import com.gowayki.nesh.core.theme.src.AppTextStyles
-import com.gowayki.nesh.core.theme.src.core.AppColors
-import com.gowayki.nesh.core.theme.src.core.AppSpacing
+import com.gowayki.nesh.core.theme.AppTextStyles
+import com.gowayki.nesh.core.theme.core.AppColors
+import com.gowayki.nesh.core.theme.core.AppSpacing
 import compose.icons.FeatherIcons
 import compose.icons.feathericons.ArrowUp
 import compose.icons.feathericons.CornerUpLeft
 import compose.icons.feathericons.CornerUpRight
 import compose.icons.feathericons.Flag
-import compose.icons.feathericons.Menu
 import compose.icons.feathericons.Navigation
 import compose.icons.feathericons.Sliders
 import compose.icons.feathericons.X
@@ -311,6 +311,26 @@ fun MapScreen(
         }
     }
 
+    // Distancia/tiempo a los compañeros. Se deriva SOLO cuando cambian las
+    // posiciones (GPS propio o de la flota) o el trazado, no en cada frame.
+    // Así el cálculo (que recorre la polilínea) no compite con el render del mapa.
+    val fleetGaps by remember(sameRouteOthers, activePoints) {
+        derivedStateOf {
+            val loc = userLocation
+            val pts = activePoints.value
+            if (loc == null || pts.size < 2 || sameRouteOthers.isEmpty()) {
+                emptyList()
+            } else {
+                val myProgress = projectProgressMeters(pts, loc.lat, loc.lon)
+                val mySpeed = ((loc.speedMps ?: 0f) * 3.6).toDouble()
+                val others = sameRouteOthers.map { driver ->
+                    driver to projectProgressMeters(pts, driver.lat, driver.lon)
+                }
+                FleetGapCalculator.calcular(myProgress, mySpeed, others)
+            }
+        }
+    }
+
     // Captura la ubicación actual aunque no se esté navegando,
     // para poder validar si el usuario está en el inicio de la ruta.
     // Se inicializa con la última ubicación conocida del sistema para
@@ -385,7 +405,7 @@ fun MapScreen(
             onRoute
         ) {
             controlPointNotified = true
-            val dist = instruction?.distanceMeters?.toInt() ?: 0
+            val dist = instruction.distanceMeters.toInt()
             com.gowayki.nesh.app.common.ui.shared.ToastManager.show("Próximo punto de control a $dist m")
         }
     }
@@ -763,10 +783,6 @@ fun MapScreen(
                                 }
                             }
                         }
-                        val loc = userLocation
-                        val userProgress = if (loc != null && activePoints.value.size >= 2) {
-                            projectProgressMeters(activePoints.value, loc.lat, loc.lon)
-                        } else 0.0
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
@@ -782,7 +798,7 @@ fun MapScreen(
                             }
                             Spacer(Modifier.width(6.dp))
                             Text(
-                                text = "En tu línea",
+                                text = "En tu ruta",
                                 style = AppTextStyles.waykiMini.copy(fontWeight = FontWeight.Bold),
                                 color = AppColors.ink,
                                 maxLines = 1,
@@ -792,7 +808,7 @@ fun MapScreen(
                                 modifier = Modifier.weight(1f),
                                 contentAlignment = Alignment.CenterEnd
                             ) {
-                                if (sameRouteOthers.isEmpty()) {
+                                if (fleetGaps.isEmpty()) {
                                     MiniChip("Sin otros conductores")
                                 } else {
                                     Row(
@@ -800,13 +816,26 @@ fun MapScreen(
                                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        sameRouteOthers.forEach { driver ->
-                                            val otherProgress = projectProgressMeters(activePoints.value, driver.lat, driver.lon)
-                                            val ahead = otherProgress > userProgress
-                                            val diffMeters = kotlin.math.abs(otherProgress - userProgress)
-                                            val minutes = (diffMeters / 500.0).toInt().coerceAtLeast(1)
-                                            val label = driver.numeroPadron?.let { "U-$it" } ?: driver.id
-                                            MiniChip("$label · $minutes min ${if (ahead) "adelante" else "atrás"}")
+                                        fleetGaps.forEach { gap ->
+                                            // Adelante = primary, atrás = slate.
+                                            val chipColor = if (gap.ahead) AppColors.primary else AppColors.slate
+                                            Box(
+                                                modifier = Modifier
+                                                    .clip(RoundedCornerShape(12.dp))
+                                                    .background(chipColor.copy(alpha = 0.12f))
+                                                    .padding(horizontal = 8.dp, vertical = 4.dp)
+                                            ) {
+                                                Text(
+                                                    text = gap.texto,
+                                                    style = AppTextStyles.waykiMini.copy(
+                                                        fontSize = 10.sp, fontWeight = FontWeight.Bold
+                                                    ),
+                                                    color = chipColor,
+                                                    maxLines = 1,
+                                                    softWrap = false,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
                                         }
                                     }
                                 }
@@ -1278,7 +1307,8 @@ fun MapScreen(
                                     )
                                 }
                                 if (expandedLines.contains(nombre)) {
-                                    items(subs, key = { it.id }) { sub ->
+                                    itemsIndexed(subs, key = { _, it -> it.id }) { index, sub ->
+                                        WaykiCascadeItem(index = index) {
                                         SubRouteRow(
                                             route = sub,
                                             selected = route?.id == sub.id,
@@ -1301,6 +1331,7 @@ fun MapScreen(
                                                 showRouteSheet = false
                                             }
                                         )
+                                        } // cierra WaykiCascadeItem
                                     }
                                 }
                             }

@@ -1,7 +1,7 @@
 package com.gowayki.nesh.infra.auth
 
 // DORMIDO — Supabase (base de datos) no se usa en la fase JSON/fake.
-// La app corre con FakeAuthRepository y pantallas locales.
+// La app corre con KtorAuthRepository y pantallas locales.
 // Para reactivar, hacer en orden:
 //   1. Restaurar dependencias supabase/ktor/serialization en libs.versions.toml
 //      y shared/build.gradle.kts (ya estaban; se quitaron temporalmente).

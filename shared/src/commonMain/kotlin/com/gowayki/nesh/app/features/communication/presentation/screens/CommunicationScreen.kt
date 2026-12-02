@@ -37,12 +37,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TextButton
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -74,17 +74,18 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.gowayki.nesh.app.common.ui.shared.BackHandler
 import com.gowayki.nesh.app.common.ui.shared.WaykiAvatar
 import com.gowayki.nesh.app.common.ui.shared.WaykiBottomNav
+import com.gowayki.nesh.app.common.ui.shared.WaykiCascadeItem
+import com.gowayki.nesh.app.common.ui.shared.WaykiDrawerSheet
 import com.gowayki.nesh.app.common.ui.shared.WaykiSidebarContent
 import com.gowayki.nesh.app.common.ui.shared.WaykiSkeleton
 import com.gowayki.nesh.app.common.ui.shared.isScrollingUp
 import com.gowayki.nesh.app.common.util.formatTime
 import com.gowayki.nesh.app.di.AppDi
-import com.gowayki.nesh.app.features.communication.domain.model.Conversation
-import com.gowayki.nesh.app.features.communication.domain.repository.ChatRepository
+import com.gowayki.nesh.domain.model.Conversation
+import com.gowayki.nesh.domain.repository.ChatRepository
 import com.gowayki.nesh.app.features.map.presentation.SubrouteLabels
-import com.gowayki.nesh.core.theme.src.AppTextStyles
-import com.gowayki.nesh.core.theme.src.core.AppColors
-import com.gowayki.nesh.core.theme.src.core.AppSpacing
+import com.gowayki.nesh.core.theme.AppTextStyles
+import com.gowayki.nesh.core.theme.core.AppColors
 import compose.icons.FeatherIcons
 import compose.icons.feathericons.Bell
 import compose.icons.feathericons.Check
@@ -193,14 +194,7 @@ fun CommunicationScreen(
     androidx.compose.material3.ModalNavigationDrawer(
         drawerState = drawerState,
         drawerContent = {
-            androidx.compose.material3.ModalDrawerSheet(
-                drawerShape = RoundedCornerShape(topEnd = 28.dp, bottomEnd = 28.dp),
-                drawerContainerColor = AppColors.cream,
-                modifier = Modifier
-                    .widthIn(max = 328.dp)
-                    .fillMaxWidth(0.88f)
-                    .fillMaxSize()
-            ) {
+            WaykiDrawerSheet {
                 WaykiSidebarContent(
                     selectedTab = 1,
                     onClose = { coroutineScope.launch { drawerState.close() } },
@@ -303,6 +297,14 @@ fun CommunicationScreen(
                 }
 
                 // ---------- Tabs ----------
+                // Contador por pestaña para que el filtro sea visible al instante.
+                val tabCounts = listOf(
+                    conversations.size, // Todos
+                    conversations.count { it.unreadCount > 0 }, // No leídos
+                    conversations.count { it.isGroup }, // Grupos
+                    vm.archived.size, // Archivados
+                    vm.hidden.size // Ocultos
+                )
                 val tabs = listOf("Todos", "No leídos", "Grupos", "Archivados", "Ocultos")
                 Row(
                     modifier = Modifier
@@ -313,6 +315,7 @@ fun CommunicationScreen(
                 ) {
                     tabs.forEachIndexed { index, label ->
                         val selected = selectedTab == index
+                        val count = tabCounts.getOrElse(index) { 0 }
                         val indicator by animateFloatAsState(
                             targetValue = if (selected) 1f else 0f,
                             animationSpec = tween(
@@ -332,7 +335,7 @@ fun CommunicationScreen(
                             verticalArrangement = Arrangement.Center
                         ) {
                             Text(
-                                text = label,
+                                text = if (count > 0) "$label ($count)" else label,
                                 style = AppTextStyles.waykiLabelMedium.copy(fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium),
                                 color = if (selected) AppColors.primary else AppColors.slate,
                                 maxLines = 1
@@ -376,33 +379,47 @@ fun CommunicationScreen(
                     val list = visibleLists[tab].orEmpty()
                     when {
                         isLoading -> ConversationsSkeleton()
-                        list.isEmpty() -> ConversationsEmpty(onNewChat = onNewGroupClick)
+                        list.isEmpty() -> ConversationsEmpty(
+                            tab = tab,
+                            onNewChat = onNewGroupClick
+                        )
                         else -> {
                             LazyColumn(
                                 state = listState,
                                 modifier = Modifier.fillMaxSize(),
                                 contentPadding = PaddingValues(bottom = 150.dp)
                             ) {
-                                items(list, key = { it.id }) { conv ->
-                                    Column(Modifier.animateItem()) {
-                                        ConversationRow(
-                                            conv = conv,
-                                            selectionMode = selectionMode,
-                                            selected = conv.id in selectedIds,
-                                            onClick = {
-                                                if (selectionMode) toggleSelection(conv.id) else onConversationClick(conv.id)
-                                            },
-                                            onLongClick = {
-                                                if (selectionMode) toggleSelection(conv.id) else longPressedConv = conv
-                                            }
+                                itemsIndexed(list, key = { _, it -> it.id }, contentType = { _, _ -> "chat" }) { index, conv ->
+                                    WaykiCascadeItem(
+                                        index = index,
+                                        // animateItem va en el HIJO DIRECTO del LazyColumn:
+                                        // así funciona el fade al ocultar/restaurar.
+                                        modifier = Modifier.animateItem(
+                                            fadeInSpec = androidx.compose.animation.core.tween(280),
+                                            fadeOutSpec = androidx.compose.animation.core.tween(280),
+                                            placementSpec = androidx.compose.animation.core.spring()
                                         )
-                                        HorizontalDivider(
-                                            thickness = 0.5.dp,
-                                            color = AppColors.slate.copy(alpha = 0.2f),
-                                            modifier = Modifier.padding(start = 80.dp)
-                                        )
-                                    }
-                                }
+                                    ) {
+                                        Column {
+                                            ConversationRow(
+                                                conv = conv,
+                                                selectionMode = selectionMode,
+                                                selected = conv.id in selectedIds,
+                                                onClick = {
+                                                    if (selectionMode) toggleSelection(conv.id) else onConversationClick(conv.id)
+                                                },
+                                                onLongClick = {
+                                                    if (selectionMode) toggleSelection(conv.id) else longPressedConv = conv
+                                                }
+                                            )
+                                            HorizontalDivider(
+                                                thickness = 0.5.dp,
+                                                color = AppColors.slate.copy(alpha = 0.2f),
+                                                modifier = Modifier.padding(start = 80.dp)
+                                            )
+                                        }
+                                    }  // cierra WaykiCascadeItem
+                                }      // cierra itemsIndexed
                             }
                         }
                     }
@@ -490,7 +507,7 @@ fun CommunicationScreen(
                         )
                         SheetActionRow("Limpiar chat (solo para ti)", onClick = { clearTarget = conv; longPressedConv = null })
 
-                        if (conv.isGroup && !conv.hasLeft) {
+                        if (conv.isGroup && !conv.hasLeft && !conv.esProtegido) {
                             SheetActionRow(
                                 label = "Salir del grupo",
                                 onClick = { leaveGroupTarget = conv; longPressedConv = null }
@@ -678,7 +695,9 @@ fun CommunicationScreen(
             val navInset = androidx.compose.foundation.layout.WindowInsets.navigationBars
                 .asPaddingValues()
                 .calculateBottomPadding()
-            if (!selectionMode) {
+            // El FAB de "nuevo chat" solo tiene sentido en Todos y Grupos:
+            // en No leídos / Archivados / Ocultos crear un chat no corresponde.
+            if (!selectionMode && selectedTab in setOf(0, 2)) {
                 NewChatFab(
                     modifier = Modifier.align(Alignment.BottomEnd),
                     listState = listState,
@@ -999,7 +1018,16 @@ private fun ConversationsSkeleton() {
 }
 
 @Composable
-private fun ConversationsEmpty(onNewChat: () -> Unit) {
+private fun ConversationsEmpty(tab: Int, onNewChat: () -> Unit) {
+    // El mensaje y el botón dependen de la pestaña: no tiene sentido ofrecer
+    // "Nuevo chat" en No leídos / Archivados / Ocultos.
+    val (titulo, subtitulo, mostrarBoton) = when (tab) {
+        1 -> Triple("Sin mensajes sin leer", "Todo al día: no tienes chats pendientes.", false)
+        3 -> Triple("Sin chats archivados", "Los chats que archives aparecerán aquí.", false)
+        4 -> Triple("Sin chats ocultos", "Los chats que ocultes aparecerán aquí.", false)
+        2 -> Triple("Sin grupos", "Crea un grupo para empezar a conversar.", true)
+        else -> Triple("Sin conversaciones", "Crea un grupo o inicia una conversación con tu línea.", true)
+    }
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -1021,38 +1049,40 @@ private fun ConversationsEmpty(onNewChat: () -> Unit) {
         }
         Spacer(Modifier.height(18.dp))
         Text(
-            text = "Sin conversaciones",
+            text = titulo,
             style = AppTextStyles.waykiLabelMedium.copy(fontWeight = FontWeight.Bold),
             color = AppColors.ink
         )
         Spacer(Modifier.height(6.dp))
         Text(
-            text = "Crea un grupo o inicia una conversación con tu línea.",
+            text = subtitulo,
             style = AppTextStyles.waykiMini,
             color = AppColors.slate,
             textAlign = TextAlign.Center
         )
-        Spacer(Modifier.height(20.dp))
-        Row(
-            modifier = Modifier
-                .clip(RoundedCornerShape(50))
-                .clickable(onClick = onNewChat)
-                .background(AppColors.primary)
-                .padding(horizontal = 20.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Icon(
-                imageVector = FeatherIcons.Plus,
-                contentDescription = null,
-                tint = AppColors.cream,
-                modifier = Modifier.size(16.dp)
-            )
-            Spacer(Modifier.width(8.dp))
-            Text(
-                text = "Nuevo chat",
-                style = AppTextStyles.waykiMini.copy(fontWeight = FontWeight.Bold),
-                color = AppColors.cream
-            )
+        if (mostrarBoton) {
+            Spacer(Modifier.height(20.dp))
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(50))
+                    .clickable(onClick = onNewChat)
+                    .background(AppColors.primary)
+                    .padding(horizontal = 20.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    imageVector = FeatherIcons.Plus,
+                    contentDescription = null,
+                    tint = AppColors.cream,
+                    modifier = Modifier.size(16.dp)
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = "Nuevo chat",
+                    style = AppTextStyles.waykiMini.copy(fontWeight = FontWeight.Bold),
+                    color = AppColors.cream
+                )
+            }
         }
     }
 }

@@ -9,14 +9,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.gowayki.nesh.app.features.communication.domain.model.MessageKind
-import com.gowayki.nesh.app.features.communication.domain.repository.ChatRepository
+import com.gowayki.nesh.domain.model.MessageKind
+import com.gowayki.nesh.domain.repository.ChatRepository
 import com.gowayki.nesh.app.common.ui.shared.ToastManager
 import com.gowayki.nesh.app.features.sos.domain.model.AudioRecorder
 import com.gowayki.nesh.app.features.sos.domain.model.RecordingState
 import com.gowayki.nesh.app.features.sos.domain.model.createAudioRecorder
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 

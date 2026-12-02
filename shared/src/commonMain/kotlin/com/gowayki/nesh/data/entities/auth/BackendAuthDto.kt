@@ -59,6 +59,12 @@ data class CambiarPinRequestDto(
 )
 
 @Serializable
+data class RecuperarPinRequestDto(
+    val dni: String,
+    val pinNuevo: String
+)
+
+@Serializable
 data class RegistroSolicitudRequestDto(
     val nombre: String,
     val dni: String,
@@ -91,4 +97,3 @@ data class LoginResponseDto(
     /** JWT para el chat: se manda como `Authorization: Bearer <token>`. */
     val token: String? = null
 )
-

@@ -93,7 +93,7 @@ private class AndroidScreenRecorder(
         val metrics = DisplayMetrics()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             val display = appContext.display
-            display?.getRealMetrics(metrics)
+            display.getRealMetrics(metrics)
         } else {
             @Suppress("DEPRECATION")
             windowManager.defaultDisplay.getRealMetrics(metrics)

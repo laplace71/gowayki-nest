@@ -73,6 +73,10 @@ Clics:
 ## BLE
 
 - Nombre del dispositivo: `WAYKI_` + últimas cifras de la MAC (p. ej. `WAYKI_96E6`).
+- Solo un celular a la vez puede tomar el botón: al conectarse se detiene el
+  advertising y se rechaza una segunda conexión; al desconectarse vuelve a anunciar.
+  El anuncio sigue propagando `0xFFF1` en modo no conectable para las otras placas.
+- El advertising se detiene al conectarse un celular: solo una central BLE a la vez puede tomar el botón. Al desconectarse, el advertising vuelve a arrancar.
 - Servicio principal: `4fafc201-1fb5-459e-8fcc-c5c9c331914b`.
 - Característica `READ | NOTIFY`: `beb5483e-36e1-4688-b7f5-ea07361b26a8`.
 - Servicio de alarma anunciado: `0xFFF1`.

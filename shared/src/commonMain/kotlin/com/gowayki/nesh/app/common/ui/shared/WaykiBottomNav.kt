@@ -3,7 +3,6 @@ package com.gowayki.nesh.app.common.ui.shared
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
@@ -36,7 +35,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -53,8 +51,8 @@ import androidx.compose.ui.graphics.vector.PathData
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.gowayki.nesh.core.theme.src.AppTextStyles
-import com.gowayki.nesh.core.theme.src.core.AppColors
+import com.gowayki.nesh.core.theme.AppTextStyles
+import com.gowayki.nesh.core.theme.core.AppColors
 import compose.icons.FeatherIcons
 import compose.icons.feathericons.Home
 import compose.icons.feathericons.Map
@@ -65,7 +63,6 @@ import compose.icons.feathericons.Radio
  * - Highlight deslizante estilo Mochy Music (pastilla que se desliza suavemente entre tabs)
  * - Fondo glass/frosted glass con blur eficiente
  * - Animaciones spring optimizadas para 60-120 FPS
- * - Respetando WaykiPerf para dispositivos de gama baja
  *
  * Mantiene la misma API (`selectedTab` / `onTabSelected`) para no tocar las
  * pantallas que ya la usan.
@@ -157,19 +154,6 @@ private fun GlassBottomNavBackground(
     state: GlassState,
     modifier: Modifier = Modifier
 ) {
-    // Solo activa efectos visuales glass en dispositivos con rendimiento suficiente
-    val glassEnabled = WaykiPerf.heavyAnimationsEnabled && WaykiPerf.softShadowsEnabled
-
-    if (!glassEnabled) {
-        // Fallback: fondo semitransparente con borde sutil
-        Box(
-            modifier = modifier
-                .background(AppColors.cream.copy(alpha = 0.92f), RoundedCornerShape(28.dp))
-                .clip(RoundedCornerShape(28.dp))
-        )
-        return
-    }
-
     Box(modifier = modifier) {
         // Capa base semitransparente oscura para el efecto glass
         Box(
@@ -234,11 +218,10 @@ private class GlassState {
 }
 
 /**
- * Colores para el glass effect (basados en Mochy Music GlassKit)
+ * Fondo del glass: token del tema (crema), nunca un negro hardcodeado.
+ * Ligeramente translúcido para que el gradiente del efecto se aprecie.
  */
-private val GlassChromeColor = Color(0xFF131313)
-private const val GlassChromeBlurRadius = 48f
-private const val ChromeAccentWash = 0.55f
+private val GlassChromeColor: Color get() = AppColors.cream.copy(alpha = 0.94f)
 
 @Composable
 private fun BottomNavItem(
@@ -253,7 +236,6 @@ private fun BottomNavItem(
     val isPressed by interactionSource.collectIsPressedAsState()
 
     val isSelected = selectedTab == tabIndex
-    val animated = WaykiPerf.heavyAnimationsEnabled
 
     val contentColor by animateColorAsState(
         targetValue = when {
@@ -261,16 +243,12 @@ private fun BottomNavItem(
             isPressed -> AppColors.slate
             else -> AppColors.slate.copy(alpha = 0.85f)
         },
-        animationSpec = if (animated) tween(180, easing = FastOutSlowInEasing) else tween(0),
+        animationSpec = tween(180, easing = FastOutSlowInEasing),
         label = "navContent"
     )
     val iconScale by animateFloatAsState(
         targetValue = if (isSelected) 1.08f else 0.95f,
-        animationSpec = if (animated) {
-            spring(dampingRatio = 0.7f, stiffness = 600f)
-        } else {
-            tween(0)
-        },
+        animationSpec = spring(dampingRatio = 0.7f, stiffness = 600f),
         label = "navIconScale"
     )
 
@@ -280,9 +258,8 @@ private fun BottomNavItem(
     val pillPosition = remember { mutableStateOf(tabIndex.toFloat()) }
     val pillPositionAnim = animateFloatAsState(
         targetValue = pillPosition.value,
-        animationSpec = if (animated) {
+        animationSpec = run {
             // Spring diferenciado: lead (hacia adelante) más rápido, trail (hacia atrás) más lento
-            // Igual que Mochy Music AppNavigation.kt líneas 225-226
             val currentPos = pillPosition.value
             val movingRight = tabIndex.toFloat() > currentPos
             if (movingRight) {
@@ -290,8 +267,6 @@ private fun BottomNavItem(
             } else {
                 spring(dampingRatio = 0.82f, stiffness = 320f) // NavHighlightTrail
             }
-        } else {
-            tween(0)
         },
         label = "navPillPosition"
     )
@@ -306,11 +281,7 @@ private fun BottomNavItem(
     // Progreso de la pastilla (aparece/desaparece)
     val pillProgress by animateFloatAsState(
         targetValue = if (isSelected) 1f else 0f,
-        animationSpec = if (animated) {
-            spring(dampingRatio = 0.82f, stiffness = 600f)
-        } else {
-            tween(0)
-        },
+        animationSpec = spring(dampingRatio = 0.82f, stiffness = 600f),
         label = "navPillProgress"
     )
 

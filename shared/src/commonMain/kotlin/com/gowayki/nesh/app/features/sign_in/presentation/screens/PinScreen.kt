@@ -21,7 +21,7 @@ import com.gowayki.nesh.app.common.ui.shared.WaykiLoadingOverlay
 import com.gowayki.nesh.app.common.ui.shared.WaykiPinCreator
 import com.gowayki.nesh.app.common.ui.shared.WaykiSubtitle
 import com.gowayki.nesh.app.common.ui.shared.WaykiTitle
-import com.gowayki.nesh.core.theme.src.core.AppSpacing
+import com.gowayki.nesh.core.theme.core.AppSpacing
 
 @Composable
 fun PinScreen(
@@ -30,7 +30,7 @@ fun PinScreen(
     isLoading: Boolean = false,
     error: String? = null,
 ) {
-    WaykiBackground(withRoads = true) {
+    WaykiBackground(withRoads = true, animateContent = true) {
         Column(
             Modifier
                 .fillMaxSize()

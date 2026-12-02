@@ -37,7 +37,9 @@ data class ConversacionResponseDto(
     /** Hay una eliminación definitiva esperando las 72 horas. */
     val eliminacionPendiente: Boolean = false,
     /** Cuándo se ejecutará esa eliminación (ISO-8601). */
-    val eliminacionProgramadaPara: String? = null
+    val eliminacionProgramadaPara: String? = null,
+    /** Los grupos de ruta protegidos no se pueden abandonar ni eliminar. */
+    val esProtegido: Boolean = false
 )
 
 @Serializable

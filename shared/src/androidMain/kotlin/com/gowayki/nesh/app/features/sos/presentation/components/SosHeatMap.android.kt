@@ -9,7 +9,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import com.google.gson.JsonObject
-import com.gowayki.nesh.app.features.reports.presentation.StateFlow.ReportsViewModel
+import com.gowayki.nesh.app.features.reports.presentation.stateflow.ReportsViewModel
 import com.gowayki.nesh.app.features.reports.presentation.components.OsmMarker
 import com.mapbox.common.MapboxOptions
 import com.mapbox.geojson.Feature
@@ -24,7 +24,6 @@ import com.mapbox.maps.extension.style.expressions.generated.Expression
 import com.mapbox.maps.extension.style.layers.addLayer
 import com.mapbox.maps.extension.style.layers.generated.CircleLayer
 import com.mapbox.maps.extension.style.layers.generated.HeatmapLayer
-import com.mapbox.maps.extension.style.layers.generated.SymbolLayer
 import com.mapbox.maps.extension.style.sources.addSource
 import com.mapbox.maps.extension.style.sources.generated.GeoJsonSource
 import com.mapbox.maps.plugin.animation.MapAnimationOptions
@@ -167,11 +166,11 @@ actual fun SosHeatMap(
                     val tp = mb.pixelForCoordinate(tap)
                     val hit = markersNow.minByOrNull { m ->
                         val sp = mb.pixelForCoordinate(Point.fromLngLat(m.pos.lon, m.pos.lat))
-                        hypot((sp.x - tp.x).toDouble(), (sp.y - tp.y).toDouble())
+                        hypot(sp.x - tp.x, sp.y - tp.y)
                     }
                     val sp = hit?.let { mb.pixelForCoordinate(Point.fromLngLat(it.pos.lon, it.pos.lat)) }
                     if (hit != null && sp != null &&
-                        hypot((sp.x - tp.x).toDouble(), (sp.y - tp.y).toDouble()) <= 48.0
+                        hypot(sp.x - tp.x, sp.y - tp.y) <= 48.0
                     ) {
                         clickNow(hit)
                         true

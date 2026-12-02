@@ -5,7 +5,6 @@ package com.gowayki.nesh.app.features.communication.presentation.chat
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -32,15 +31,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.gowayki.nesh.app.features.communication.domain.model.Conversation
-import com.gowayki.nesh.core.theme.src.AppTextStyles
-import com.gowayki.nesh.core.theme.src.core.AppColors
-import com.gowayki.nesh.core.theme.src.core.AppSpacing
+import com.gowayki.nesh.domain.model.Conversation
+import com.gowayki.nesh.core.theme.AppTextStyles
+import com.gowayki.nesh.core.theme.core.AppColors
+import com.gowayki.nesh.core.theme.core.AppSpacing
 import compose.icons.FeatherIcons
 import compose.icons.feathericons.LogOut
 import compose.icons.feathericons.MessageCircle
 import compose.icons.feathericons.Trash2
-import compose.icons.feathericons.Users
 
 /** Qué acción eligió el usuario. */
 enum class ConversationAction { CLEAR, LEAVE_GROUP, DELETE_GROUP, DELETE_CHAT }
@@ -134,7 +132,7 @@ fun ConversationMenuSheet(
                 onClick = { onAction(ConversationAction.CLEAR) }
             )
 
-            if (conversation.isGroup) {
+            if (conversation.isGroup && !conversation.esProtegido) {
                 MenuAction(
                     icon = FeatherIcons.LogOut,
                     title = "Salir del grupo",

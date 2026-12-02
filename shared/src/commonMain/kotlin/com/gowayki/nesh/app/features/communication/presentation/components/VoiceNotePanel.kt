@@ -31,6 +31,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedIconButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -50,8 +51,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.gowayki.nesh.core.theme.src.AppTextStyles
-import com.gowayki.nesh.core.theme.src.core.AppColors
+import com.gowayki.nesh.core.theme.AppTextStyles
+import com.gowayki.nesh.core.theme.core.AppColors
 import compose.icons.FeatherIcons
 import compose.icons.feathericons.AlertTriangle
 import compose.icons.feathericons.Mic
@@ -65,7 +66,7 @@ import kotlin.math.abs
 import kotlin.math.sin
 
 /** Estado visual de la nota de voz. */
-enum class VoiceNoteMode { RECORDING, PREVIEW, PLAYING, ERROR }
+enum class VoiceNoteMode { RECORDING, PREVIEW, PLAYING, SENDING, ERROR }
 
 /**
  * Tarjeta M3 con toda la interacción de una nota de voz.
@@ -91,6 +92,8 @@ fun VoiceNotePanel(
     onSeek: (Long) -> Unit = {},
     onSend: () -> Unit = {},
     onDiscard: () -> Unit = {},
+    /** null = el llamador no tiene una acción real de reintento: no mostrar el botón. */
+    onRetry: (() -> Unit)? = null,
     onDismissError: () -> Unit = {},
     compact: Boolean = false,
     modifier: Modifier = Modifier,
@@ -309,6 +312,13 @@ fun VoiceNotePanel(
                     )
                 }
 
+                VoiceNoteMode.SENDING -> Text(
+                    text = "Enviando…",
+                    style = AppTextStyles.waykiMini.copy(fontWeight = FontWeight.Bold),
+                    color = AppColors.slate,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+
                 VoiceNoteMode.ERROR -> Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -326,6 +336,23 @@ fun VoiceNotePanel(
                         color = AppColors.error,
                         modifier = Modifier.weight(1f),
                     )
+                    // El error SIEMPRE se puede cerrar: nunca bloqueamos Back ni
+                    // los taps de fuera. Reintentar solo aparece cuando el
+                    // llamador tiene una acción que de verdad puede ejecutar
+                    // (por ejemplo, reenviar un archivo ya grabado).
+                    if (onRetry != null) {
+                        OutlinedButton(
+                            onClick = onRetry,
+                            modifier = Modifier.height(48.dp),
+                            shape = RoundedCornerShape(16.dp),
+                        ) {
+                            Text(
+                                text = "Reintentar",
+                                style = AppTextStyles.waykiMini.copy(fontWeight = FontWeight.Bold),
+                                maxLines = 1,
+                            )
+                        }
+                    }
                     PrimaryAction(
                         text = "Entendido",
                         icon = null,

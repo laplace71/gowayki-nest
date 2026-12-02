@@ -145,6 +145,16 @@ object TurnoSession {
                         error = e.message ?: "No se pudo consultar tu turno"
                     }
 
+                // Si no hay turno activo, la subruta asignada por el panel manda:
+                // así un cambio de subruta se refleja al volver a entrar sin
+                // depender de un turno viejo persistido localmente.
+                if (turno == null) {
+                    val asignada = UserSession.currentUser?.subrutaId?.takeIf { it.isNotBlank() }
+                    if (asignada != null && !holder.userSelectedRoute) {
+                        holder.selectById(asignada)
+                    }
+                }
+
                 activeTurnos = BackendTurnosApi.turnosActivos()
             } catch (e: Exception) {
                 error = e.message ?: "No se pudo consultar tu turno"

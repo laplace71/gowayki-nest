@@ -6,11 +6,13 @@ import com.gowayki.nesh.core.session.UserSession
 import com.gowayki.nesh.data.entities.auth.CambiarPinRequestDto
 import com.gowayki.nesh.data.entities.auth.LoginRequestDto
 import com.gowayki.nesh.data.entities.auth.LoginResponseDto
+import com.gowayki.nesh.data.entities.auth.RecuperarPinRequestDto
 import com.gowayki.nesh.data.entities.auth.RegisterRequestDto
 import com.gowayki.nesh.data.entities.auth.RegistroSolicitudRequestDto
 import com.gowayki.nesh.domain.model.AuthError
 import com.gowayki.nesh.domain.model.User
 import com.gowayki.nesh.domain.repository.AuthRepository
+import com.gowayki.nesh.app.features.map.presentation.SelectedRouteHolder
 import io.ktor.client.call.body
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
@@ -18,10 +20,12 @@ import io.ktor.client.statement.HttpResponse
 import io.ktor.http.isSuccess
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlin.Result
 
 class KtorAuthRepository : AuthRepository {
 
     private val client = HttpClientFactory.client
+    private val authClient = HttpClientFactory.authClient
     private val baseUrl = HttpClientFactory.baseUrl
 
     override suspend fun login(pin: String): Result<User> {
@@ -30,7 +34,7 @@ class KtorAuthRepository : AuthRepository {
 
     override suspend fun loginWithDni(dni: String, pin: String): Result<User> = withContext(Dispatchers.Default) {
         try {
-            val response: HttpResponse = client.post("$baseUrl/auth/login") {
+            val response: HttpResponse = authClient.post("$baseUrl/auth/login") {
                 setBody(LoginRequestDto(dni = dni.trim(), pin = pin.trim()))
             }
 
@@ -51,6 +55,9 @@ class KtorAuthRepository : AuthRepository {
                     // la sesión por iniciada.
                     AuthTokenState.save(body.token)
                     UserSession.saveUser(user)
+                    // Nueva sesión: se descarta la ruta persistida para que la
+                    // subruta recién asignada por el backend se aplique al entrar.
+                    SelectedRouteHolder.resetForLogout()
                     Result.success(user)
                 } else {
                     Result.failure(
@@ -75,7 +82,7 @@ class KtorAuthRepository : AuthRepository {
     override suspend fun register(name: String, dni: String, phone: String, email: String, pin: String): Result<User> =
         withContext(Dispatchers.Default) {
         try {
-            val response: HttpResponse = client.post("$baseUrl/auth/registro") {
+            val response: HttpResponse = authClient.post("$baseUrl/auth/registro") {
                 setBody(
                     RegisterRequestDto(
                         nombre = name.trim(),
@@ -107,6 +114,9 @@ class KtorAuthRepository : AuthRepository {
                 )
                 AuthTokenState.save(body.token)
                 UserSession.saveUser(user)
+                // Nueva sesión: se descarta la ruta persistida para que la
+                // subruta recién asignada por el backend se aplique al entrar.
+                SelectedRouteHolder.resetForLogout()
                 Result.success(user)
             } else {
                 Result.failure(
@@ -134,7 +144,7 @@ class KtorAuthRepository : AuthRepository {
             ?: return@withContext Result.failure(
                 IllegalArgumentException("Selecciona una subruta válida."))
         try {
-            val response: HttpResponse = client.post("$baseUrl/auth/registro-solicitud") {
+            val response: HttpResponse = authClient.post("$baseUrl/auth/registro-solicitud") {
                 setBody(RegistroSolicitudRequestDto(
                     nombre = name.trim(),
                     dni = dni.trim(),
@@ -193,10 +203,46 @@ class KtorAuthRepository : AuthRepository {
         return Result.failure(UnsupportedOperationException("Autenticación con Google no disponible"))
     }
 
-    override suspend fun savePin(phone: String, pin: String): Result<User> {
-        val currentUser = UserSession.currentUser ?: User(id = "user-1", name = "Chofer", phone = phone)
-        UserSession.saveUser(currentUser)
-        return Result.success(currentUser)
+    override suspend fun recuperarPin(dni: String, pinNuevo: String): Result<User> = withContext(Dispatchers.Default) {
+        try {
+            val response: HttpResponse = authClient.post("$baseUrl/auth/recuperar-pin") {
+                setBody(RecuperarPinRequestDto(dni = dni.trim(), pinNuevo = pinNuevo.trim()))
+            }
+
+            if (response.status.isSuccess()) {
+                val body = response.body<LoginResponseDto>()
+                if (body.exito && body.usuario != null) {
+                    val user = User(
+                        id = body.usuario.id,
+                        name = body.usuario.nombre,
+                        email = body.usuario.email ?: "",
+                        dni = body.usuario.dni,
+                        phone = body.usuario.telefono,
+                        rol = body.usuario.rol,
+                        subrutaId = body.usuario.subrutaId,
+                        subrutaNombre = body.usuario.subrutaNombre
+                    )
+                    AuthTokenState.save(body.token)
+                    UserSession.saveUser(user)
+                    Result.success(user)
+                } else {
+                    Result.failure(
+                        AuthError.Rechazado(body.mensaje ?: "No se pudo recuperar el PIN. Inténtalo otra vez.")
+                    )
+                }
+            } else {
+                val mensaje = try {
+                    response.body<LoginResponseDto>().mensaje
+                } catch (_: Exception) {
+                    null
+                }
+                Result.failure(clasificarErrorDeLogin(response.status.value, mensaje))
+            }
+        } catch (e: AuthError) {
+            Result.failure(e)
+        } catch (e: Exception) {
+            Result.failure(desdeExcepcion(e))
+        }
     }
 
     // ---------- Traducción de errores ----------

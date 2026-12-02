@@ -7,46 +7,22 @@ package com.gowayki.nesh.app.features.sos.presentation.components
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.gowayki.nesh.app.common.ui.shared.BackHandler
-import com.gowayki.nesh.app.common.ui.shared.WaykiAvatar
 import com.gowayki.nesh.app.features.communication.presentation.components.VoiceNoteMode
 import com.gowayki.nesh.app.features.communication.presentation.components.VoiceNotePanel
-import com.gowayki.nesh.app.features.sos.presentation.StateFlow.SosViewModel
-import com.gowayki.nesh.core.theme.src.AppTextStyles
-import com.gowayki.nesh.core.theme.src.core.AppColors
+import com.gowayki.nesh.app.features.sos.presentation.stateflow.SosViewModel
 
 @Composable
 fun SosAudioPopup(vm: SosViewModel) {
@@ -55,14 +31,12 @@ fun SosAudioPopup(vm: SosViewModel) {
     val isRecording = ui.audioRecording
     val isPlaying = ui.isPlayingAudio
     val hasError = ui.audioError != null
-    val visible = isRecording || isPlaying || hasRecording || hasError
+    val visible = isRecording || isPlaying || hasRecording || hasError || ui.audioSending
 
     if (!visible) return
 
-    val conversations by vm.conversations.collectAsState()
-    var showTargetDialog by remember { mutableStateOf(false) }
-
     val mode = when {
+        ui.audioSending -> VoiceNoteMode.SENDING
         isRecording -> VoiceNoteMode.RECORDING
         isPlaying -> VoiceNoteMode.PLAYING
         hasRecording -> VoiceNoteMode.PREVIEW
@@ -73,15 +47,17 @@ fun SosAudioPopup(vm: SosViewModel) {
     } else {
         0L
     }
+    val isError = mode == VoiceNoteMode.ERROR
 
-    // La ventana emergente modal no deja salir con Back.
-    BackHandler(enabled = true) { }
+    // Grabando o enviando no se puede salir; en error SLÍ se permite Back y
+    // tocar fuera para cerrar el aviso y volver a intentar.
+    BackHandler(enabled = !isError) { if (isError) vm.clearAudioError() }
 
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(Color(0xB3000000))
-            .clickable { }
+            .clickable { if (isError) vm.clearAudioError() }
             .padding(horizontal = 20.dp, vertical = 40.dp),
         contentAlignment = Alignment.Center,
     ) {
@@ -90,7 +66,8 @@ fun SosAudioPopup(vm: SosViewModel) {
             statusText = when {
                 isRecording -> "Grabando desde el botón ESP32"
                 isPlaying -> "Reproduciendo tu grabación"
-                hasRecording -> "Grabación lista para enviar"
+                ui.audioSending -> "Enviando al grupo de ruta"
+                hasRecording -> "Audio listo para reenviar"
                 else -> "No se pudo grabar el audio"
             },
             elapsedMillis = ui.audioDuration,
@@ -104,8 +81,10 @@ fun SosAudioPopup(vm: SosViewModel) {
                 if (isPlaying) vm.stopPlayback() else vm.playLastRecording()
             },
             onSeek = { vm.seekAudioTo(it) },
-            onSend = { showTargetDialog = true },
+            onSend = { vm.retrySendAudio() },
             onDiscard = { vm.discardRecordedAudio() },
+            // Sin archivo grabado no hay reenvío posible: no ofrecemos Retry.
+            onRetry = if (hasRecording) { { vm.retrySendAudio() } } else null,
             onDismissError = { vm.clearAudioError() },
             modifier = Modifier
                 .fillMaxWidth()
@@ -113,114 +92,4 @@ fun SosAudioPopup(vm: SosViewModel) {
         )
     }
 
-    if (showTargetDialog) {
-        SendTargetDialog(
-            conversations = conversations.map {
-                TargetConversation(it.id, it.title, it.preview)
-            },
-            onDismiss = { showTargetDialog = false },
-            onPick = { conversationId ->
-                showTargetDialog = false
-                vm.sendRecordedAudio(conversationId)
-            },
-        )
-    }
-}
-
-private data class TargetConversation(
-    val id: String,
-    val title: String,
-    val preview: String,
-)
-
-/** Diálogo M3 para elegir a qué conversación se envía la nota de voz del SOS. */
-@Composable
-private fun SendTargetDialog(
-    conversations: List<TargetConversation>,
-    onDismiss: () -> Unit,
-    onPick: (String) -> Unit,
-) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        shape = RoundedCornerShape(28.dp),
-        containerColor = AppColors.surface,
-        title = {
-            Text(
-                text = "Enviar nota de voz",
-                style = AppTextStyles.waykiLabelMedium.copy(
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 18.sp,
-                ),
-                color = AppColors.ink,
-            )
-        },
-        text = {
-            if (conversations.isEmpty()) {
-                Text(
-                    text = "No hay conversaciones disponibles.",
-                    style = AppTextStyles.waykiMini,
-                    color = AppColors.slate,
-                )
-            } else {
-                LazyColumn(
-                    modifier = Modifier.heightIn(max = 320.dp),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    items(conversations, key = { it.id }) { item ->
-                        val id = item.id
-                        val title = item.title
-                        val preview = item.preview
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(14.dp))
-                                .clickable { onPick(id) }
-                                .padding(horizontal = 8.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            WaykiAvatar(
-                                text = title.take(2).uppercase(),
-                                size = 40.dp,
-                                dark = false,
-                            )
-                            Spacer(Modifier.width(12.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = title,
-                                    style = AppTextStyles.waykiLabelMedium.copy(
-                                        fontWeight = FontWeight.Bold,
-                                    ),
-                                    color = AppColors.ink,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                if (preview.isNotBlank()) {
-                                    Text(
-                                        text = preview,
-                                        style = AppTextStyles.waykiMini,
-                                        color = AppColors.slate,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                            }
-                        }
-                        HorizontalDivider(
-                            thickness = 0.5.dp,
-                            color = AppColors.slate.copy(alpha = 0.2f),
-                        )
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text(
-                    text = "Cancelar",
-                    style = AppTextStyles.waykiMini.copy(fontWeight = FontWeight.Bold),
-                    color = AppColors.primary,
-                )
-            }
-        },
-    )
 }

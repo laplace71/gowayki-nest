@@ -47,11 +47,11 @@ import androidx.compose.ui.unit.sp
 import com.gowayki.nesh.app.common.platform.pickImageFromGallery
 import com.gowayki.nesh.app.common.ui.shared.WaykiAvatar
 import com.gowayki.nesh.app.common.ui.shared.ToastManager
-import com.gowayki.nesh.core.theme.src.AppTextStyles
+import com.gowayki.nesh.core.theme.AppTextStyles
 import com.gowayki.nesh.core.session.TurnoSession
 import com.gowayki.nesh.core.session.UserSession
-import com.gowayki.nesh.core.theme.src.core.AppColors
-import com.gowayki.nesh.core.theme.src.core.AppSpacing
+import com.gowayki.nesh.core.theme.core.AppColors
+import com.gowayki.nesh.core.theme.core.AppSpacing
 import com.gowayki.nesh.data.repository.DisplayNameState
 import com.gowayki.nesh.data.repository.ProfilePhotoState
 import compose.icons.FeatherIcons

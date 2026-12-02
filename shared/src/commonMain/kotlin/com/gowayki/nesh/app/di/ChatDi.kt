@@ -1,6 +1,6 @@
 package com.gowayki.nesh.app.di
 
-import com.gowayki.nesh.app.features.communication.domain.repository.ChatRepository
+import com.gowayki.nesh.domain.repository.ChatRepository
 import com.gowayki.nesh.app.features.communication.presentation.chat.ChatViewModel
 import com.gowayki.nesh.data.repository.KtorChatRepository
 

@@ -1,12 +1,9 @@
 package com.gowayki.nesh.app.features.home.presentation.screens
 
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -35,12 +32,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -49,13 +44,14 @@ import androidx.compose.ui.unit.sp
 import com.gowayki.nesh.app.common.ui.shared.WaykiBackground
 import com.gowayki.nesh.app.common.ui.shared.ToastManager
 import com.gowayki.nesh.app.common.ui.shared.WaykiBottomNav
+import com.gowayki.nesh.app.common.ui.shared.WaykiCascadeItem
 import com.gowayki.nesh.app.common.util.currentHourMinute
 import com.gowayki.nesh.core.AppSettings
 import com.gowayki.nesh.core.session.TurnoSession
 import com.gowayki.nesh.core.session.UserSession
 import com.gowayki.nesh.app.features.home.presentation.components.RouteAssignmentDialog
 import com.gowayki.nesh.app.common.ui.shared.WaykiReveal
-import com.gowayki.nesh.app.common.ui.shared.WaykiPerf
+import com.gowayki.nesh.app.common.ui.shared.WaykiDrawerSheet
 import com.gowayki.nesh.app.common.ui.shared.WaykiSidebarContent
 import com.gowayki.nesh.app.common.ui.shared.BackHandler
 import com.gowayki.nesh.app.features.map.data.RouteStopsStore
@@ -64,20 +60,17 @@ import com.gowayki.nesh.app.features.map.data.RouteImageLoader
 import com.gowayki.nesh.app.features.map.presentation.SelectedRouteHolder
 import com.gowayki.nesh.app.features.map.presentation.SubrouteLabels
 import com.gowayki.nesh.app.features.map.domain.model.CombiRoute
-import com.gowayki.nesh.core.theme.src.AppTextStyles
-import com.gowayki.nesh.core.theme.src.core.AppColors
-import com.gowayki.nesh.core.theme.src.core.AppRadius
-import com.gowayki.nesh.core.theme.src.core.AppSpacing
+import com.gowayki.nesh.core.theme.AppTextStyles
+import com.gowayki.nesh.core.theme.core.AppColors
+import com.gowayki.nesh.core.theme.core.AppRadius
+import com.gowayki.nesh.core.theme.core.AppSpacing
 import compose.icons.FeatherIcons
-import compose.icons.feathericons.ArrowLeft
-import compose.icons.feathericons.ArrowRight
 import compose.icons.feathericons.Bell
 import compose.icons.feathericons.Menu
 
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.rememberDrawerState
-import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
 import compose.icons.fontawesomeicons.SolidGroup
@@ -85,7 +78,6 @@ import compose.icons.fontawesomeicons.solid.Bus
 
 @Composable
 fun HomeScreen(
-    onMenuClick: () -> Unit = {},
     onNotificationsClick: () -> Unit = {},
     onBack: () -> Unit = {},
     onSosClick: () -> Unit = {},
@@ -126,13 +118,6 @@ fun HomeScreen(
     // Atrás/deslizar al costado en inicio no debe cerrar sesión: solo se sale con "Cerrar sesión".
     BackHandler(enabled = true) { }
 
-    // Parallax effect: usar derivedStateOf para evitar recomposición en cada scroll
-    val parallaxTranslationY by remember {
-        derivedStateOf {
-            if (WaykiPerf.heavyAnimationsEnabled) scrollState.value * 0.12f else 0f
-        }
-    }
-
     androidx.compose.runtime.LaunchedEffect(rutaActiva, direction) {
         val r = rutaActiva
         val routeId = if (direction == com.gowayki.nesh.app.features.map.presentation.RouteDirection.RETORNO) {
@@ -155,12 +140,10 @@ fun HomeScreen(
         }
     }
 
-    // Bienvenida breve + avisos de almuerzo.
+    // Avisos de almuerzo.
+    // (Se quitó el toast "Ruta 12 a 7 min…": era texto fijo, no un cálculo.
+    //  La distancia/tiempo real entre combis se muestra en el Mapa.)
     androidx.compose.runtime.LaunchedEffect(Unit) {
-        if (AppSettings.notificationsEnabled.value && AppSettings.isOnRoute.value) {
-            ToastManager.show("Ruta 12 a 7 min atrás • Ruta 5 a 3 min adelante")
-        }
-
         // Avisos de almuerzo - usar una corrutina separada que no cause recomposición
         coroutineScope.launch {
             var lunchNotified = ""
@@ -225,14 +208,7 @@ fun HomeScreen(
     ModalNavigationDrawer(
         drawerState = drawerState,
         drawerContent = {
-            ModalDrawerSheet(
-                drawerShape = AppRadius.modal,
-                drawerContainerColor = AppColors.cream,
-                modifier = Modifier
-                    .widthIn(max = 328.dp)
-                    .fillMaxWidth(0.88f)
-                    .fillMaxHeight()
-            ) {
+            WaykiDrawerSheet {
                 WaykiSidebarContent(
                     selectedTab = 0,
                     onClose = {
@@ -287,6 +263,15 @@ fun HomeScreen(
             ) {
                 // ── Header azul pastel que se desplaza con el scroll ──
                 WaykiReveal(delayMillis = 0) {
+                    // El header es un bloque cerrado: su contenido (incluida la
+                    // card) se recorta a la forma redondeada, así nada se sale
+                    // del bloque azul al hacer scroll.
+                    val headerShape = RoundedCornerShape(
+                        topStart = 0.dp,
+                        topEnd = 0.dp,
+                        bottomStart = 40.dp,
+                        bottomEnd = 40.dp
+                    )
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -301,22 +286,14 @@ fun HomeScreen(
                                         )
                                     )
                                 ),
-                                shape = RoundedCornerShape(
-                                    topStart = 0.dp,
-                                    topEnd = 0.dp,
-                                    bottomStart = 40.dp,
-                                    bottomEnd = 40.dp
-                                )
+                                shape = headerShape
                             )
+                            .clip(headerShape)
                             .statusBarsPadding()
                             .padding(horizontal = AppSpacing.pageHorizontal)
                             .padding(top = AppSpacing.sm, bottom = 32.dp)
                     ) {
-                        Column(
-                            modifier = Modifier.graphicsLayer {
-                                translationY = parallaxTranslationY
-                            }
-                        ) {
+                        Column {
                         // Barra superior
                         // Sin boton de retroceso: la navegacion (incluido
                         // "cerrar sesion") vive en el menu lateral.
@@ -493,16 +470,18 @@ fun HomeScreen(
 
                         Spacer(modifier = Modifier.height(12.dp))
 
-                        // Tarjeta principal (visible al instante; la entrada la
-                        // anima WaykiReveal, sin pantallas de carga artificiales).
-                        RouteCard(
-                            route = rutaActiva,
-                            stops = routeStops,
-                            offsetMinutes = if (direction == com.gowayki.nesh.app.features.map.presentation.RouteDirection.RETORNO) routeDurationMinutes(idaStops, rutaActiva) else 0,
-                            isOnRoute = AppSettings.isOnRoute.value,
-                            onClick = onRecorridoClick,
-                            modifier = Modifier.fillMaxWidth()
-                        )
+                        // Tarjeta principal: entra en cascada (staggered) junto
+                        // con el resto del módulo; el floating bar queda estático.
+                        WaykiCascadeItem(index = 0) {
+                            RouteCard(
+                                route = rutaActiva,
+                                stops = routeStops,
+                                offsetMinutes = if (direction == com.gowayki.nesh.app.features.map.presentation.RouteDirection.RETORNO) routeDurationMinutes(idaStops, rutaActiva) else 0,
+                                isOnRoute = AppSettings.isOnRoute.value,
+                                onClick = onRecorridoClick,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
                     }
                 }
             }
@@ -566,8 +545,9 @@ fun HomeScreen(
                                 }
                             }
                         }
-                        Spacer(modifier = Modifier.height(24.dp))
                     }
+                    // Separación fija aunque el chofer ya tenga turno asignado.
+                    Spacer(modifier = Modifier.height(32.dp))
 
                     // Choferes en mi MISMA SUBRUTA concreta (turnos activos reales).
                     // La subruta oficial del turno manda: así los compañeros
@@ -581,21 +561,70 @@ fun HomeScreen(
 
                     // Si no hay nadie en mi subruta, no se muestra nada.
                     if (companeros.isNotEmpty()) {
-                        Text(
-                            text = if (nombreSubruta != null) "Choferes en $nombreSubruta" else "Choferes en tu subruta",
-                            style = AppTextStyles.waykiLabelMedium,
-                            color = AppColors.ink,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Spacer(modifier = Modifier.height(12.dp))
+                        WaykiCascadeItem(index = 1) {
                         androidx.compose.material3.Card(
                             modifier = Modifier.fillMaxWidth(),
-                            shape = AppRadius.card,
+                            shape = RoundedCornerShape(24.dp),
                             colors = androidx.compose.material3.CardDefaults.cardColors(containerColor = AppColors.cream),
-                            elevation = androidx.compose.material3.CardDefaults.cardElevation(defaultElevation = 2.dp)
+                            elevation = androidx.compose.material3.CardDefaults.cardElevation(defaultElevation = 6.dp),
+                            border = androidx.compose.foundation.BorderStroke(
+                                1.dp, AppColors.outline.copy(alpha = 0.2f)
+                            )
                         ) {
-                            Column(modifier = Modifier.padding(18.dp)) {
+                            Column(modifier = Modifier.padding(20.dp)) {
+                                // ── Encabezado tipo dashboard ──
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(44.dp)
+                                            .clip(CircleShape)
+                                            .background(AppColors.primary),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = SolidGroup.Bus,
+                                            contentDescription = null,
+                                            tint = AppColors.cream,
+                                            modifier = Modifier.size(22.dp)
+                                        )
+                                    }
+                                    Spacer(modifier = Modifier.width(12.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = if (nombreSubruta != null) "Choferes en $nombreSubruta" else "Choferes en tu subruta",
+                                            style = AppTextStyles.waykiLabelMedium.copy(
+                                                fontWeight = FontWeight.Bold, fontSize = 16.sp
+                                            ),
+                                            color = AppColors.ink,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = "Equipo en ruta",
+                                            style = AppTextStyles.waykiMini,
+                                            color = AppColors.slate
+                                        )
+                                    }
+                                    // Contador tipo KPI.
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(50))
+                                            .background(AppColors.primary.copy(alpha = 0.12f))
+                                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                                    ) {
+                                        Text(
+                                            text = "${companeros.size} en ruta",
+                                            style = AppTextStyles.waykiMini.copy(
+                                                fontWeight = FontWeight.Bold, fontSize = 11.sp
+                                            ),
+                                            color = AppColors.primary
+                                        )
+                                    }
+                                }
+
+                                Spacer(modifier = Modifier.height(16.dp))
+
+                                // ── Filas de choferes ──
                                 companeros.forEachIndexed { index, turno ->
                                     if (index > 0) {
                                         Spacer(modifier = Modifier.height(12.dp))
@@ -608,41 +637,64 @@ fun HomeScreen(
                                         Spacer(modifier = Modifier.height(12.dp))
                                     }
                                     Row(verticalAlignment = Alignment.CenterVertically) {
+                                        // Avatar con iniciales del chofer.
+                                        val nombreChofer = turno.choferNombre ?: "Conductor"
+                                        val iniciales = nombreChofer
+                                            .split(" ")
+                                            .filter { it.isNotBlank() }
+                                            .take(2)
+                                            .joinToString("") { it.first().uppercase() }
+                                            .ifBlank { "C" }
                                         Box(
                                             modifier = Modifier
-                                                .size(40.dp)
-                                                .background(AppColors.primary.copy(alpha = 0.12f), CircleShape),
+                                                .size(44.dp)
+                                                .clip(CircleShape)
+                                                .background(AppColors.primary.copy(alpha = 0.12f)),
                                             contentAlignment = Alignment.Center
                                         ) {
-                                            Icon(
-                                                imageVector = SolidGroup.Bus,
-                                                contentDescription = null,
-                                                tint = AppColors.primary,
-                                                modifier = Modifier.size(20.dp)
+                                            Text(
+                                                text = iniciales,
+                                                style = AppTextStyles.waykiLabelMedium.copy(
+                                                    fontWeight = FontWeight.Bold, fontSize = 14.sp
+                                                ),
+                                                color = AppColors.primary
                                             )
                                         }
                                         Spacer(modifier = Modifier.width(12.dp))
                                         Column(modifier = Modifier.weight(1f)) {
                                             Text(
                                                 text = "Unidad ${turno.numeroPadron ?: "—"} · ${turno.placa ?: "Sin placa"}",
-                                                style = AppTextStyles.waykiLabelMedium.copy(fontWeight = FontWeight.Bold, fontSize = 14.sp),
+                                                style = AppTextStyles.waykiLabelMedium.copy(
+                                                    fontWeight = FontWeight.Bold, fontSize = 14.sp
+                                                ),
                                                 color = AppColors.ink
                                             )
                                             Text(
-                                                text = turno.choferNombre ?: "Conductor",
+                                                text = nombreChofer,
                                                 style = AppTextStyles.waykiMini,
                                                 color = AppColors.slate
                                             )
                                         }
-                                        Text(
-                                            text = "En ruta",
-                                            style = AppTextStyles.waykiMini.copy(fontWeight = FontWeight.Bold),
-                                            color = AppColors.primary
-                                        )
+                                        // Chip de estado "En ruta".
+                                        Box(
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(50))
+                                                .background(AppColors.primary.copy(alpha = 0.12f))
+                                                .padding(horizontal = 10.dp, vertical = 5.dp)
+                                        ) {
+                                            Text(
+                                                text = "En ruta",
+                                                style = AppTextStyles.waykiMini.copy(
+                                                    fontWeight = FontWeight.Bold, fontSize = 10.sp
+                                                ),
+                                                color = AppColors.primary
+                                            )
+                                        }
                                     }
                                 }
                             }
                         }
+                        } // cierra WaykiCascadeItem
                     }
 
                     // Espacio para la barra inferior flotante
@@ -1014,15 +1066,18 @@ private fun nextControlPoint(points: List<ControlPoint>): ControlPoint? {
 private fun PillStat(top: String, bottom: String, modifier: Modifier = Modifier) {
     Box(
         modifier = modifier
+            .height(64.dp)
             .background(AppColors.secondary, AppRadius.card)
-            .padding(horizontal = 8.dp, vertical = 12.dp),
+            .padding(horizontal = 8.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
                 text = top,
-                style = AppTextStyles.waykiButtonLarge.copy(fontSize = 16.sp),
-                color = AppColors.ink
+                style = AppTextStyles.waykiButtonLarge.copy(fontSize = 14.sp),
+                color = AppColors.ink,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
             )
             Spacer(modifier = Modifier.height(2.dp))
             Text(

@@ -7,11 +7,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.gowayki.nesh.app.features.communication.domain.model.Conversation
-import com.gowayki.nesh.app.features.communication.domain.model.GroupMember
-import com.gowayki.nesh.app.features.communication.domain.model.Message
-import com.gowayki.nesh.app.features.communication.domain.model.MessageKind
-import com.gowayki.nesh.app.features.communication.domain.repository.ChatRepository
+import com.gowayki.nesh.domain.model.Conversation
+import com.gowayki.nesh.domain.model.GroupMember
+import com.gowayki.nesh.domain.model.Message
+import com.gowayki.nesh.domain.model.MessageKind
+import com.gowayki.nesh.domain.repository.ChatRepository
 import kotlinx.coroutines.launch
 
 /** Estado de la lista de conversaciones. */
@@ -120,6 +120,10 @@ class ChatViewModel(
     var messages by mutableStateOf<List<Message>>(emptyList())
         private set
 
+    /** true hasta que llega el primer resultado de mensajes (evita parpadeos). */
+    var loading by mutableStateOf(true)
+        private set
+
     var draft by mutableStateOf("")
         private set
 
@@ -134,7 +138,14 @@ class ChatViewModel(
             // Blindaje: si el repositorio alguna vez emite ids repetidos, el
             // LazyColumn del chat revienta por key duplicada. La UI nunca debe
             // recibir dos mensajes con el mismo id.
-            repo.messages(conversationId).collect { list -> messages = list.distinctBy { it.id } }
+            repo.messages(conversationId).collect { list ->
+                messages = list.distinctBy { it.id }
+            }
+        }
+        viewModelScope.launch {
+            // El loader depende de la carga REAL del backend, no de la caché
+            // local (que emite al instante y hacía parpadear el chat).
+            repo.messagesLoaded(conversationId).collect { loaded -> loading = !loaded }
         }
         viewModelScope.launch { repo.markAsRead(conversationId) }
         loadParticipants()
@@ -182,14 +193,10 @@ class NewGroupViewModel(private val repo: ChatRepository) : ViewModel() {
         get() = repo.activeSubrouteLabel()
 
     init {
-        (repo as? com.gowayki.nesh.data.repository.FakeChatRepository)?.availableColleagues()?.let { colleagues = it }
-        val ktorRepo = repo as? com.gowayki.nesh.data.repository.KtorChatRepository
-        if (ktorRepo != null) {
-            colleagues = ktorRepo.availableColleagues()
-            ktorRepo.fetchColleagues()
-            viewModelScope.launch {
-                ktorRepo.colleaguesFlow.collect { colleagues = it }
-            }
+        colleagues = repo.availableColleagues()
+        repo.fetchColleagues()
+        viewModelScope.launch {
+            repo.colleaguesFlow.collect { colleagues = it }
         }
     }
 

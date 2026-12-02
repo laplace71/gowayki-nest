@@ -45,7 +45,7 @@ object ActiveDriversStore {
             lat = location.lat,
             lon = location.lon,
             bearingDeg = location.bearingDeg ?: 0f,
-            speedKmh = ((location.speedMps ?: 0f) * 3.6).toDouble(),
+            speedKmh = (location.speedMps ?: 0f) * 3.6,
             isSelf = true,
         )
         _drivers.value = _drivers.value.filterNot { it.isSelf } + self

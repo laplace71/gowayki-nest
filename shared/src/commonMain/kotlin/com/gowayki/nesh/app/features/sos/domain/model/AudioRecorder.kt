@@ -4,7 +4,6 @@
 @file:Suppress("SpellCheckingInspection")
 package com.gowayki.nesh.app.features.sos.domain.model
 
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
 enum class RecordingState {

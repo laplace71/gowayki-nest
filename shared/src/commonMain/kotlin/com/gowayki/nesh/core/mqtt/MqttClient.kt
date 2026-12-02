@@ -147,6 +147,8 @@ object MqttClient {
 object MqttTopics {
     const val RECORDING = "wayki/grabacion"
     const val MAP_ALERT = "wayki/alerta/mapa"
+    // Otra placa Wayki detectó la alerta de una unidad cercana (SOS_ALERT por BLE).
+    const val NEARBY_ALERT = "wayki/alerta/cercana"
     const val MSG_RECORDING = "se creó una grabación"
     const val MSG_MAP_ALERT = "se creó una alerta de mapa"
 }

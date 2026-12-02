@@ -12,7 +12,6 @@ import android.media.projection.MediaProjectionManager
 import android.os.Build
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
-import java.io.File
 
 /**
  * Servicio foreground para grabación de pantalla.

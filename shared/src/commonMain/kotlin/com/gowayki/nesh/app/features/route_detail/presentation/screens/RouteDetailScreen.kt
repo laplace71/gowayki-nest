@@ -1,29 +1,30 @@
 package com.gowayki.nesh.app.features.route_detail.presentation.screens
 
+import androidx.compose.animation.core.EaseOutCubic
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.Icon
-import androidx.compose.material3.ModalDrawerSheet
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberDrawerState
@@ -33,9 +34,9 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -46,10 +47,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.gowayki.nesh.app.common.ui.shared.BackHandler
-import com.gowayki.nesh.app.common.ui.shared.WaykiBackButton
 import com.gowayki.nesh.app.common.ui.shared.WaykiBottomNav
+import com.gowayki.nesh.app.common.ui.shared.WaykiCascadeItem
+import com.gowayki.nesh.app.common.ui.shared.WaykiDrawerSheet
 import com.gowayki.nesh.app.common.ui.shared.WaykiSidebarContent
-import com.gowayki.nesh.app.common.ui.shared.WaykiReveal
 import com.gowayki.nesh.app.common.ui.shared.WaykiSkeleton
 import com.gowayki.nesh.app.features.map.data.RouteCatalogStore
 import com.gowayki.nesh.app.features.map.data.RouteGeometryStore
@@ -57,17 +58,15 @@ import com.gowayki.nesh.app.features.map.data.RouteStopsStore
 import com.gowayki.nesh.app.features.map.data.SitRouteStop
 import com.gowayki.nesh.app.features.map.presentation.SelectedRouteHolder
 import com.gowayki.nesh.app.features.map.presentation.RouteDirection
-import com.gowayki.nesh.core.theme.src.AppTextStyles
-import com.gowayki.nesh.core.theme.src.core.AppColors
-import com.gowayki.nesh.core.theme.src.core.AppSpacing
+import com.gowayki.nesh.core.theme.AppTextStyles
+import com.gowayki.nesh.core.theme.core.AppColors
+import com.gowayki.nesh.core.theme.core.AppSpacing
 import compose.icons.FeatherIcons
 import compose.icons.feathericons.Bell
-import compose.icons.feathericons.Clock
 import compose.icons.feathericons.GitCommit
 import compose.icons.feathericons.Map
 import compose.icons.feathericons.MapPin
 import compose.icons.feathericons.Menu
-import compose.icons.feathericons.Navigation
 import kotlinx.coroutines.launch
 
 import androidx.compose.foundation.layout.PaddingValues
@@ -75,9 +74,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.geometry.Offset
 
 /**
  * Colores de la paleta de la app para distinguir el sentido del recorrido
@@ -162,13 +160,9 @@ fun RouteDetailScreen(
 
     ModalNavigationDrawer(
         drawerState = drawerState,
-        gesturesEnabled = false,
+        // Igual que Home/Comunicación: se cierra tocando fuera o deslizando.
         drawerContent = {
-            ModalDrawerSheet(
-                drawerShape = RoundedCornerShape(topEnd = 28.dp, bottomEnd = 28.dp),
-                drawerContainerColor = AppColors.cream,
-                modifier = Modifier.width(328.dp).fillMaxHeight()
-            ) {
+            WaykiDrawerSheet {
                 WaykiSidebarContent(
                     selectedTab = 2,
                     onClose = { coroutineScope.launch { drawerState.close() } },
@@ -285,7 +279,9 @@ fun RouteDetailScreen(
                     )
                 ) {
                     item(key = "ficha") {
-                        // Ficha de la ruta
+                        // Rótulo de la ruta: separado del resto con espacio inferior.
+                        WaykiCascadeItem(index = 0) {
+                        Column(modifier = Modifier.fillMaxWidth().padding(bottom = 20.dp)) {
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -295,12 +291,19 @@ fun RouteDetailScreen(
                                 .border(1.dp, AppColors.outline.copy(alpha = 0.22f), RoundedCornerShape(26.dp))
                                 .padding(AppSpacing.lg)
                         ) {
-                            Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.md)) {
+                            Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.sm)) {
+                                Text(
+                                    text = "TU RUTA ACTIVA",
+                                    style = AppTextStyles.waykiMini.copy(
+                                        fontWeight = FontWeight.Bold, fontSize = 10.sp
+                                    ),
+                                    color = AppColors.slate
+                                )
                                 Text(
                                     text = effectiveRoute?.name ?: "Selecciona una ruta",
-                                    style = AppTextStyles.waykiTitle.copy(fontSize = 24.sp),
+                                    style = AppTextStyles.waykiTitle.copy(fontSize = 20.sp),
                                     color = directionColor,
-                                    maxLines = 1,
+                                    maxLines = 3,
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
@@ -310,7 +313,9 @@ fun RouteDetailScreen(
                                 )
                             }
                         }
-                    }
+                        }
+                        } // cierra WaykiCascadeItem
+                    }     // cierra item ficha
 
                     // Secciones de paraderos por distrito
                     when {
@@ -330,15 +335,17 @@ fun RouteDetailScreen(
                                 }
                                 itemsIndexed(
                                     items = section.stops,
-                                    key = { i, stop -> "${stop.id}-${section.startIndex + i}" }
+                                    key = { i, _ -> "stop-${section.startIndex + i}" },
+                                    contentType = { _, _ -> "stop" }
                                 ) { i, stop ->
                                     val index = section.startIndex + i
-                                    StopEntrance(index) {
+                                    WaykiCascadeItem(index = index, animate = index < 4) {
                                         TimelineStop(
                                             stop = stop,
                                             number = index + 1,
                                             isFirst = index == 0,
                                             isLast = index == stops.lastIndex,
+                                            totalStops = stops.size,
                                             accent = directionColor
                                         )
                                     }
@@ -418,11 +425,6 @@ private fun StopSectionHeader(title: String, count: Int, accent: Color) {
             color = AppColors.slate
         )
     }
-}
-
-@Composable
-private fun StopEntrance(index: Int, content: @Composable () -> Unit) {
-    content()
 }
 
 @Composable
@@ -550,43 +552,67 @@ private fun DirectionTab(
  * Paradero en formato línea de tiempo: riel + nodo + tarjeta.
  * Optimizado para scroll rápido: sin shadow por fila, sin IntrinsicSize.Min.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun TimelineStop(
     stop: SitRouteStop,
     number: Int,
     isFirst: Boolean,
     isLast: Boolean,
+    totalStops: Int,
     accent: Color,
 ) {
     val isTerminal = isFirst || isLast
-    val cardShape = RoundedCornerShape(20.dp)
+    val cardShape = RoundedCornerShape(22.dp)
     val district = stop.district?.takeIf { it.isNotBlank() }
     val coords = remember(stop.latitude, stop.longitude) {
         "${formatCoord(stop.latitude)}, ${formatCoord(stop.longitude)}"
     }
+
+    // Estado del volteo: al tocar la card gira 180° y muestra la descripción.
+    var flipped by remember { mutableStateOf(false) }
+    val rotation by animateFloatAsState(
+        targetValue = if (flipped) 180f else 0f,
+        animationSpec = tween(480, easing = EaseOutCubic),
+        label = "stopFlip"
+    )
+    val muestraDorso = rotation >= 90f
+
+    // Descripción generada a partir de los datos reales del paradero.
+    val tipoParadero = when {
+        isFirst -> "Inicio de la ruta"
+        isLast -> "Fin de la ruta"
+        else -> "Parada intermedia N° $number"
+    }
+    val descripcion = buildString {
+        append("$tipoParadero.")
+        if (district != null) append(" Ubicado en $district.")
+        append(" Coordenadas: $coords.")
+    }
+
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .drawBehind {
-                val x = 21.dp.toPx()
+                val x = 26.dp.toPx()
                 val lineColor = accent.copy(alpha = 0.26f)
-                val top = if (isFirst) 14.dp.toPx() + 15.dp.toPx() else 0f
-                val bottom = if (isLast) 14.dp.toPx() + 15.dp.toPx() else size.height
+                val top = if (isFirst) 16.dp.toPx() + 16.dp.toPx() else 0f
+                val bottom = if (isLast) 16.dp.toPx() + 16.dp.toPx() else size.height
                 if (bottom > top) {
                     drawLine(lineColor, Offset(x, top), Offset(x, bottom), strokeWidth = 2.dp.toPx())
                 }
             }
             .padding(bottom = 2.dp)
     ) {
-        // Riel y nodo
+        // Riel y nodo (más ancho para separar el círculo de la tarjeta)
         Box(
-            modifier = Modifier.width(42.dp),
+            modifier = Modifier.width(52.dp),
             contentAlignment = Alignment.TopCenter
         ) {
             Box(
                 modifier = Modifier
-                    .padding(top = 14.dp)
-                    .size(if (isTerminal) 30.dp else 26.dp)
+                    .padding(top = 16.dp)
+                    .size(if (isTerminal) 32.dp else 28.dp)
                     .clip(CircleShape)
                     .background(if (isTerminal) accent else AppColors.cream)
                     .border(2.dp, accent, CircleShape),
@@ -603,87 +629,202 @@ private fun TimelineStop(
             }
         }
 
-        // Tarjeta del paradero (sin shadow para scroll fluido)
-        Column(
+        // Tarjeta del paradero con efecto flip: gira en Y y muestra la
+        // descripción en el dorso. Más grande y con mejor espaciado.
+        Box(
             modifier = Modifier
                 .weight(1f)
-                .padding(start = 10.dp, bottom = 10.dp)
+                .padding(start = 16.dp, end = 2.dp, bottom = 16.dp)
+                .heightIn(min = 112.dp)
                 .clip(cardShape)
-                .background(AppColors.cream)
+                .background(
+                    androidx.compose.ui.graphics.Brush.linearGradient(
+                        colors = listOf(
+                            if (isTerminal) accent.copy(alpha = 0.08f) else AppColors.cream,
+                            AppColors.cream
+                        ),
+                        start = androidx.compose.ui.geometry.Offset.Zero,
+                        end = androidx.compose.ui.geometry.Offset.Infinite
+                    )
+                )
                 .border(
                     1.dp,
                     if (isTerminal) accent.copy(alpha = 0.38f) else AppColors.outline.copy(alpha = 0.2f),
                     cardShape
                 )
-                .padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+                .clickable { flipped = !flipped }
+                .graphicsLayer {
+                    rotationY = rotation
+                    cameraDistance = 12f * density
+                }
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = stop.name,
-                        style = AppTextStyles.waykiLabelMedium.copy(
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 14.sp
-                        ),
-                        color = AppColors.ink,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
+            if (!muestraDorso) {
+                // ── Frente: barra de acento + número + nombre + coords ──
+                Row(modifier = Modifier.fillMaxWidth().padding(12.dp)) {
+                    // Decoración: barra vertical de acento.
+                    Box(
+                        modifier = Modifier
+                            .width(4.dp)
+                            .height(56.dp)
+                            .clip(RoundedCornerShape(50))
+                            .background(accent.copy(alpha = 0.7f))
                     )
-                    if (district != null) {
+                    Spacer(Modifier.width(12.dp))
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = stop.name,
+                                style = AppTextStyles.waykiLabelMedium.copy(
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 16.sp
+                                ),
+                                color = AppColors.ink,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            if (district != null) {
+                                Text(
+                                    text = district,
+                                    style = AppTextStyles.waykiMini.copy(fontSize = 11.sp),
+                                    color = AppColors.slate,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                        if (isTerminal) {
+                            Text(
+                                text = if (isFirst) "INICIO" else "FIN",
+                                style = AppTextStyles.waykiMini.copy(
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 9.sp
+                                ),
+                                color = accent,
+                                modifier = Modifier
+                                    .background(accent.copy(alpha = 0.12f), RoundedCornerShape(50))
+                                    .padding(horizontal = 8.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(AppColors.surfaceVariant.copy(alpha = 0.45f))
+                            .padding(horizontal = 10.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            imageVector = FeatherIcons.GitCommit,
+                            contentDescription = null,
+                            tint = AppColors.slate,
+                            modifier = Modifier.size(13.dp)
+                        )
                         Text(
-                            text = district,
-                            style = AppTextStyles.waykiMini.copy(fontSize = 11.sp),
+                            text = coords,
+                            style = AppTextStyles.waykiMini.copy(fontSize = 10.sp),
                             color = AppColors.slate,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
+                        Spacer(Modifier.weight(1f))
+                        Text(
+                            text = "Toca para ver detalle",
+                            style = AppTextStyles.waykiMini.copy(fontSize = 9.sp),
+                            color = accent.copy(alpha = 0.8f)
+                        )
+                    }
                     }
                 }
-                if (isTerminal) {
+            } else {
+                // ── Dorso: descripción del paradero (ya rotado 180°) ──
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .graphicsLayer { rotationY = 180f }
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = FeatherIcons.MapPin,
+                            contentDescription = null,
+                            tint = accent,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = "Detalle del paradero",
+                            style = AppTextStyles.waykiLabelMedium.copy(
+                                fontWeight = FontWeight.Bold, fontSize = 14.sp
+                            ),
+                            color = accent
+                        )
+                    }
                     Text(
-                        text = if (isFirst) "INICIO" else "FIN",
-                        style = AppTextStyles.waykiMini.copy(
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 9.sp
-                        ),
+                        text = descripcion,
+                        style = AppTextStyles.waykiMini.copy(fontSize = 12.sp),
+                        color = AppColors.ink
+                    )
+
+                    // ── Progreso Material 3 ──
+                    // Cada paradero está más avanzado que el anterior: el
+                    // porcentaje crece con su posición hasta el 100 % final.
+                    val porcentaje = if (totalStops <= 1) 100 else
+                        ((number.toFloat() / totalStops) * 100).toInt().coerceIn(1, 100)
+                    // Animación de avance hacia el porcentaje (ProgressAnimationSpec-like).
+                    val avanceProgreso by animateFloatAsState(
+                        targetValue = porcentaje / 100f,
+                        animationSpec = tween(700, easing = EaseOutCubic),
+                        label = "stopProgress"
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = "Avance de la ruta",
+                            style = AppTextStyles.waykiMini.copy(fontSize = 10.sp),
+                            color = AppColors.slate,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Text(
+                            text = "$porcentaje%",
+                            style = AppTextStyles.waykiLabelMedium.copy(
+                                fontWeight = FontWeight.Bold, fontSize = 13.sp
+                            ),
+                            color = accent
+                        )
+                    }
+                    // Indicador ondulado nativo de Material 3 (expresivo).
+                    LinearWavyProgressIndicator(
+                        progress = { avanceProgreso },
                         color = accent,
+                        trackColor = accent.copy(alpha = 0.16f),
+                        // Por defecto M3 apaga la onda en progresos <=10% o >=95%.
+                        // La forzamos siempre para que todos los paraderos la muestren.
+                        amplitude = { 1f },
                         modifier = Modifier
-                            .background(accent.copy(alpha = 0.12f), RoundedCornerShape(50))
-                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                            .fillMaxWidth()
+                            .height(12.dp)
+                    )
+                    Text(
+                        text = "Paradero $number de $totalStops",
+                        style = AppTextStyles.waykiMini.copy(fontSize = 10.sp),
+                        color = AppColors.slate
+                    )
+
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = "Toca para volver",
+                        style = AppTextStyles.waykiMini.copy(fontSize = 9.sp),
+                        color = AppColors.slate
                     )
                 }
-            }
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(AppColors.surfaceVariant.copy(alpha = 0.45f))
-                    .padding(horizontal = 10.dp, vertical = 7.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Icon(
-                    imageVector = FeatherIcons.GitCommit,
-                    contentDescription = null,
-                    tint = AppColors.slate,
-                    modifier = Modifier.size(13.dp)
-                )
-                Text(
-                    text = coords,
-                    style = AppTextStyles.waykiMini.copy(fontSize = 10.sp),
-                    color = AppColors.slate,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Spacer(Modifier.weight(1f))
-                Icon(
-                    imageVector = if (isTerminal) FeatherIcons.Clock else FeatherIcons.MapPin,
-                    contentDescription = null,
-                    tint = accent.copy(alpha = 0.8f),
-                    modifier = Modifier.size(13.dp)
-                )
             }
         }
     }

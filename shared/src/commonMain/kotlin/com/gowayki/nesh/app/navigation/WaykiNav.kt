@@ -2,14 +2,12 @@ package com.gowayki.nesh.app.navigation
 
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.core.CubicBezierEasing
-import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -25,10 +23,11 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.gowayki.nesh.app.di.AppDi
-import com.gowayki.nesh.core.session.SesionExpiradaState
+import com.gowayki.nesh.core.session.AuthTokenState
+import com.gowayki.nesh.core.session.SessionRevocationBus
 import com.gowayki.nesh.core.session.UserSession
 import com.gowayki.nesh.app.di.ChatDi
-import com.gowayki.nesh.app.features.communication.domain.repository.ChatRepository
+import com.gowayki.nesh.domain.repository.ChatRepository
 import com.gowayki.nesh.data.repository.KtorChatRepository
 import com.gowayki.nesh.app.features.communication.presentation.chat.ChatScreen
 import com.gowayki.nesh.app.features.communication.presentation.chat.NewGroupViewModel
@@ -38,47 +37,53 @@ import com.gowayki.nesh.app.features.communication.presentation.chat.Communicati
 import com.gowayki.nesh.app.features.map.presentation.SubrouteLabels
 import com.gowayki.nesh.app.features.map.presentation.SelectedRouteHolder
 import com.gowayki.nesh.app.features.reports.presentation.screens.ReportsScreen
-import com.gowayki.nesh.app.features.sign_in.presentation.StateFlow.AuthViewModel
+import com.gowayki.nesh.app.features.sign_in.presentation.stateflow.AuthViewModel
 import com.gowayki.nesh.app.features.sign_in.presentation.screens.LoginScreen
-import com.gowayki.nesh.app.features.sos.presentation.StateFlow.SosViewModel
+import com.gowayki.nesh.app.features.sos.presentation.stateflow.SosViewModel
 import com.gowayki.nesh.app.features.sos.presentation.components.SosAudioPopup
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
-import com.gowayki.nesh.app.features.sign_in.presentation.screens.PinScreen
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
 import com.gowayki.nesh.app.common.ui.shared.ToastManager
 import com.gowayki.nesh.domain.repository.AuthRepository
 import com.gowayki.nesh.app.features.sign_in.presentation.screens.RegisterScreen
 import com.gowayki.nesh.app.features.welcome.presentation.screens.WelcomeScreen
+import com.gowayki.nesh.core.theme.core.AppMotion
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeout
 
-// Movimiento único y sobrio: la pantalla entra con un desplazamiento corto y
-// una escala casi imperceptible; al volver solo hace fade, sin slide ni zoom,
-// para que no se superponga con el gesto del sistema.
-private val WaykiEasing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
-private val WaykiExitEasing = FastOutLinearInEasing
-
-private fun forwardEnter(): EnterTransition =
-    fadeIn(tween(180, easing = WaykiEasing)) +
-        scaleIn(initialScale = 0.985f, animationSpec = tween(220, easing = WaykiEasing)) +
-        slideInHorizontally(tween(220, easing = WaykiEasing)) { width -> width / 20 }
+// Aparición estilo Welcome para TODAS las pantallas: escala 0.92→1, opacidad
+// 0→1 y caída de 40 dp, con LinearOutSlowInEasing a 620 ms. La salida es corta
+// y el retroceso solo fade para no competir con el gesto del sistema.
+private fun forwardEnter(dropPx: Int): EnterTransition {
+    val fadeSpec = tween<Float>(AppMotion.welcomeMs, easing = AppMotion.enter)
+    val slideSpec = tween<IntOffset>(AppMotion.welcomeMs, easing = AppMotion.enter)
+    return fadeIn(animationSpec = fadeSpec) +
+        scaleIn(animationSpec = fadeSpec, initialScale = 0.92f) +
+        slideInVertically(animationSpec = slideSpec) { -dropPx }
+}
 
 private fun forwardExit(): ExitTransition =
-    fadeOut(tween(130, easing = WaykiExitEasing))
+    fadeOut(tween(AppMotion.exitMs, easing = AppMotion.emphasizedAccelerate)) +
+        scaleOut(animationSpec = AppMotion.softSpring(), targetScale = 0.99f)
 
 private fun backEnter(): EnterTransition =
-    fadeIn(tween(160, easing = WaykiEasing))
+    fadeIn(tween(280, easing = AppMotion.standard)) +
+        scaleIn(animationSpec = AppMotion.softSpring(), initialScale = 0.985f)
 
 private fun backExit(): ExitTransition =
-    fadeOut(tween(130, easing = WaykiExitEasing))
+    fadeOut(tween(AppMotion.exitMs, easing = AppMotion.emphasizedAccelerate))
 
 @Composable
 fun WaykiNav(
     nav: NavHostController = rememberNavController(),
-    // Utilizamos el contenedor de dependencias AppDi para obtener el ViewModel
-    vm: AuthViewModel = viewModel { AppDi.get<AuthViewModel>() }
 ) {
+    // Utilizamos el contenedor de dependencias AppDi para obtener el ViewModel
+    val vm: AuthViewModel = viewModel { AuthViewModel(AppDi.get<AuthRepository>()) }
     val state = vm.state
     val loginState = vm.loginState
     // Instancia raíz compartida entre módulos: BLE/GPS no se pierden al navegar.
@@ -91,14 +96,25 @@ fun WaykiNav(
     }
     val sesionRepo = remember { AppDi.get<ChatRepository>() }
     val scope = rememberCoroutineScope()
+    // Entrada estilo Welcome para todas las pantallas (la API de NavHost no es
+    // composable, así que se calcula aquí y se reutiliza en cada transición).
+    val dropPx = with(LocalDensity.current) { 40.dp.roundToPx() }
+    val welcomeEnter = forwardEnter(dropPx)
 
     /** Cierra sesión de verdad: token, socket y todo el historial del back stack. */
     fun cerrarSesion() {
-        // Primero el repositorio guarda el metadata por cuenta y cierra el
-        // socket; después se limpia la sesión en memoria.
-        (sesionRepo as? KtorChatRepository)?.cerrarSesion()
-        // La ruta del chofer anterior no debe heredarla el siguiente (UserSession.clear()
-        // también lo hace: resetForLogout() es idempotente y no llama a clear()).
+        // Resetear el token de inmediato para que un re-login arranque limpio,
+        // incluso si el resto del cierre se interrumpe.
+        AuthTokenState.clear()
+        vm.resetLogin()
+        // El repositorio guarda metadata y cierra el socket. Se acota con timeout
+        // para que un backend lento no bloquee el cierre de sesión.
+        scope.launch {
+            runCatching {
+                withTimeout(3_000) { (sesionRepo as? KtorChatRepository)?.cerrarSesion() }
+            }
+        }
+        // La ruta del chofer anterior no debe heredarla el siguiente.
         SelectedRouteHolder.resetForLogout()
         UserSession.clear()
         nav.navigate(Routes.WELCOME) {
@@ -107,15 +123,17 @@ fun WaykiNav(
         }
     }
 
+    /** Único punto de contacto a soporte: evita enlaces muertos en cada pantalla. */
+    fun abrirSoporte() {
+        ToastManager.show("Soporte técnico Wayki Nest: contacto@wayki.pe")
+    }
+
     // Si esta cuenta abrió sesión en otro dispositivo, el backend revoca el
-    // token y el siguiente 401 enciende la señal: cerramos y volvemos al inicio.
+    // token y el 401 del chat enciende la señal: cerramos y volvemos al inicio.
     LaunchedEffect(Unit) {
-        SesionExpiradaState.expirada.collect { expirada ->
-            if (expirada) {
-                ToastManager.show("Esta cuenta abrió sesión en otro dispositivo.")
-                cerrarSesion()
-                SesionExpiradaState.consumir()
-            }
+        SessionRevocationBus.events.collect {
+            ToastManager.show("Tu sesión se cerró: iniciaron sesión en otro dispositivo.")
+            cerrarSesion()
         }
     }
 
@@ -168,15 +186,47 @@ fun WaykiNav(
         NavHost(
         navController = nav,
         startDestination = Routes.WELCOME,
-        enterTransition = { forwardEnter() },
-        exitTransition = { forwardExit() },
-        popEnterTransition = { backEnter() },
-        popExitTransition = { backExit() }
+        // El floating bar y el contenido de los módulos NO deben animarse al
+        // cambiar de módulo: solo las pantallas de autenticación (Welcome/Login)
+        // usan la entrada estilo Welcome. El resto aparece al instante para que
+        // la barra inferior quede estática y no haya "marco" feo al navegar.
+        enterTransition = {
+            val route = targetState.destination.route
+            if (route == Routes.WELCOME || route == Routes.LOGIN || route == Routes.PIN) {
+                welcomeEnter
+            } else {
+                fadeIn(tween(0))
+            }
+        },
+        exitTransition = {
+            val route = initialState.destination.route
+            if (route == Routes.WELCOME || route == Routes.LOGIN || route == Routes.PIN) {
+                forwardExit()
+            } else {
+                fadeOut(tween(0))
+            }
+        },
+        popEnterTransition = {
+            val route = targetState.destination.route
+            if (route == Routes.WELCOME || route == Routes.LOGIN || route == Routes.PIN) {
+                backEnter()
+            } else {
+                fadeIn(tween(0))
+            }
+        },
+        popExitTransition = {
+            val route = initialState.destination.route
+            if (route == Routes.WELCOME || route == Routes.LOGIN || route == Routes.PIN) {
+                backExit()
+            } else {
+                fadeOut(tween(0))
+            }
+        }
     ) {
         composable(Routes.WELCOME) {
             WelcomeScreen(
                 onEnterClick = { nav.navigate(Routes.LOGIN) },
-                onSupportClick = { /* TODO: abrir soporte tcnico */ },
+                onSupportClick = { abrirSoporte() },
             )
         }
         
@@ -194,7 +244,7 @@ fun WaykiNav(
                 },
                 onForgotPinClick = { nav.navigate(Routes.RECOVER_ACCESS) },
                 onBackClick = { nav.popBackStack() },
-                onSupportClick = { /* TODO: Soporte técnico */ }
+                onSupportClick = { abrirSoporte() }
             )
             
             // Cuando el mock de login es exitoso, el User se llena en el state principal
@@ -237,29 +287,21 @@ fun WaykiNav(
         composable(Routes.RECOVER_ACCESS) {
             com.gowayki.nesh.app.features.sign_in.presentation.screens.RecoverAccessScreen(
                 isLoading = state.isLoading,
-                onSendCodeClick = { dni -> 
-                    // TODO: call view model to send code and then navigate to verification
-                    // For now, we simulate a small delay or just go to PIN as a dummy step?
-                    // According to user: "que el chofer lo ponga, y de ahi que recien se envie el sms"
-                    // Let's add sendRecoveryCode in ViewModel later, for now just call it
-                    vm.sendRecoveryCode(dni) 
+                error = state.error,
+                onSendCodeClick = { dni ->
+                    vm.clearAuthError()
+                    vm.sendRecoveryCode(dni)
                 },
                 onBack = { nav.popBackStack() },
-                onSupportClick = { /* TODO: Soporte técnico */ }
+                onSupportClick = { abrirSoporte() }
             )
-        }
-        
-        composable(Routes.PIN) {
-            PinScreen(
-                isLoading = state.isLoading,
-                error = state.error,
-                onConfirm = { vm.savePin("", it) },
-                onBack = { nav.popBackStack() },
-            )
-            LaunchedEffect(state.user) {
-                if (state.user != null) {
-                    vm.consumeUser()
-                    nav.navigate(Routes.HOME) { popUpTo(Routes.WELCOME) { inclusive = true } }
+            // Sin reto verificable por SMS no hay formulario de PIN: el mensaje
+            // deriva al chofer a soporte y volvemos al login.
+            LaunchedEffect(state.mensaje) {
+                state.mensaje?.let {
+                    ToastManager.show(it)
+                    vm.consumeMensaje()
+                    nav.popBackStack()
                 }
             }
         }
@@ -268,17 +310,16 @@ fun WaykiNav(
             ReportsScreen(
                 onBack = { nav.popBackStack() },
                 onNotificationsClick = { ToastManager.show("No tienes notificaciones nuevas por ahora") },
-                onHomeClick = { /* TODO: home conductor */ },
-                onSosClick = { /* TODO: SOS */ },
-                onMapClick = { /* ya ests en reportes */ },
-                onSettingsClick = { /* TODO: ajustes */ },
+                onHomeClick = { goTab(Routes.HOME) },
+                onSosClick = { nav.navigate(Routes.SOS) },
+                onMapClick = { goTab(Routes.MAP) },
+                onSettingsClick = { nav.navigate(Routes.SETTINGS) },
                 onLogoutClick = { cerrarSesion() },
                 sosVm = sosVm,
             )
         }
         composable(Routes.HOME) {
             com.gowayki.nesh.app.features.home.presentation.screens.HomeScreen(
-                onMenuClick = { /* TODO: abrir menu */ },
                 onNotificationsClick = { ToastManager.show("No tienes notificaciones nuevas por ahora") },
                 onBack = { nav.popBackStack() },
                 onSosClick = { nav.navigate(Routes.SOS) },
@@ -286,6 +327,7 @@ fun WaykiNav(
                 onRecorridoClick = { goTab(Routes.ROUTE_DETAIL) },
                 onMapaClick = { goTab(Routes.MAP) },
                 onSettingsClick = { nav.navigate(Routes.SETTINGS) },
+                onSupportClick = { abrirSoporte() },
                 onLogoutClick = { cerrarSesion() },
                 onSolicitarCambioSubruta = { subrutaId ->
                     scope.launch {
@@ -366,6 +408,7 @@ fun WaykiNav(
                 onRecorridoClick = { goTab(Routes.ROUTE_DETAIL) },
                 onMapaClick = { goTab(Routes.MAP) },
                 onSettingsClick = { nav.navigate(Routes.SETTINGS) },
+                onSupportClick = { abrirSoporte() },
                 onLogoutClick = { cerrarSesion() }
             )
         }
@@ -380,6 +423,7 @@ fun WaykiNav(
                 // Ya estamos en Recorrido: no hace falta navegar.
                 onRecorridoClick = {},
                 onSettingsClick = { nav.navigate(Routes.SETTINGS) },
+                onSupportClick = { abrirSoporte() },
                 onMapaClick = { goTab(Routes.MAP) },
                 onLogoutClick = { cerrarSesion() },
                 onTabSelected = { tab ->
@@ -427,6 +471,7 @@ fun WaykiNav(
                 members = chatVm.participants,
                 colleagues = addMembersVm.colleagues,
                 messages = chatVm.messages,
+                loading = chatVm.loading,
                 draftProvider = { chatVm.draft },
                 sendingProvider = { chatVm.sending },
                 onDraftChange = chatVm::onDraftChange,
@@ -536,6 +581,7 @@ fun WaykiNav(
                 createdBy = conversation?.createdBy,
                 hasLeft = conversation?.hasLeft ?: false,
                 eliminacionPendiente = conversation?.eliminacionPendiente ?: false,
+                esProtegido = conversation?.esProtegido ?: false,
                 subrouteLabel = SubrouteLabels.nameOf(conversation?.claveRuta),
                 onBack = { nav.popBackStack() }
             )
@@ -600,6 +646,7 @@ fun WaykiNav(
                 onMapaClick = { nav.navigate(Routes.MAP) },
                 onRoutePickerClick = { nav.navigate(Routes.ROUTE_PICKER) },
                 onProfileClick = { nav.navigate(Routes.PROFILE) },
+                onSupportClick = { abrirSoporte() },
                 onDeleteAccount = { eliminarCuenta() },
                 onChangePin = { actual, nueva -> vm.cambiarPin(actual, nueva) },
                 onCambiarSubruta = { subrutaId ->

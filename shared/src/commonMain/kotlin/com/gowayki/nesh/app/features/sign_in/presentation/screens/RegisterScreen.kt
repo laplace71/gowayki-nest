@@ -45,9 +45,9 @@ import com.gowayki.nesh.app.features.map.data.RouteCatalogStore
 import com.gowayki.nesh.app.features.map.domain.model.CombiRoute
 import com.gowayki.nesh.app.common.ui.shared.WaykiTextField
 import com.gowayki.nesh.app.common.ui.shared.WaykiTitle
-import com.gowayki.nesh.core.theme.src.AppTextStyles
-import com.gowayki.nesh.core.theme.src.core.AppColors
-import com.gowayki.nesh.core.theme.src.core.AppSpacing
+import com.gowayki.nesh.core.theme.AppTextStyles
+import com.gowayki.nesh.core.theme.core.AppColors
+import com.gowayki.nesh.core.theme.core.AppSpacing
 
 @Composable
 fun RegisterScreen(
@@ -84,7 +84,7 @@ fun RegisterScreen(
         emailRegex.matches(email.trim()) &&
         subrutaId.isNotBlank()
 
-    WaykiBackground(withRoads = true) {
+    WaykiBackground(withRoads = true, animateContent = true) {
         Column(
             Modifier
                 .fillMaxSize()

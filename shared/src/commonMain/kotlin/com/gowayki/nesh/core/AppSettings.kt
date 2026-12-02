@@ -21,4 +21,6 @@ object AppSettings {
     val shiftStartTime = mutableStateOf("05:00")
     // Duración total del turno en minutos (para el % de cumplimiento).
     val shiftDurationMinutes = mutableStateOf(720)
+    /** Reproduce notas ajenas recibidas en vivo; se activa por defecto. */
+    val autoPlayAudio = mutableStateOf(true)
 }

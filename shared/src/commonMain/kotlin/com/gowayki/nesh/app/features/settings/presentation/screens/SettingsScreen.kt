@@ -59,10 +59,11 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.launch
 import com.gowayki.nesh.app.common.ui.shared.WaykiAvatar
+import com.gowayki.nesh.app.common.ui.shared.WaykiCascadeItem
 import com.gowayki.nesh.app.common.ui.shared.WaykiBackButton
-import com.gowayki.nesh.core.theme.src.AppTextStyles
-import com.gowayki.nesh.core.theme.src.core.AppColors
-import com.gowayki.nesh.core.theme.src.core.AppSpacing
+import com.gowayki.nesh.core.theme.AppTextStyles
+import com.gowayki.nesh.core.theme.core.AppColors
+import com.gowayki.nesh.core.theme.core.AppSpacing
 import androidx.lifecycle.viewmodel.compose.viewModel
 import compose.icons.FeatherIcons
 import compose.icons.feathericons.Bell
@@ -84,9 +85,8 @@ import com.gowayki.nesh.core.session.UserSession
 import com.gowayki.nesh.app.features.home.presentation.components.RouteAssignmentDialog
 import com.gowayki.nesh.core.theme.ThemeManager
 import com.gowayki.nesh.app.features.map.presentation.SelectedRouteHolder
-import com.gowayki.nesh.app.features.map.domain.model.ArequipaRoutes
 import com.gowayki.nesh.app.common.ui.shared.ToastManager
-import com.gowayki.nesh.app.features.sos.presentation.StateFlow.SosViewModel
+import com.gowayki.nesh.app.features.sos.presentation.stateflow.SosViewModel
 import com.gowayki.nesh.app.features.sos.presentation.components.SosBleDevices
 
 @Composable
@@ -156,6 +156,7 @@ fun SettingsScreen(
             .fillMaxSize()
             .background(AppColors.cream)
     ) {
+        WaykiCascadeItem(index = 0) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -940,6 +941,7 @@ fun SettingsScreen(
                 }
             )
         }
+        } // cierra WaykiCascadeItem
 
         if (showDeleteDialog) {
             AlertDialog(
